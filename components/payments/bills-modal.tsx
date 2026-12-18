@@ -2,7 +2,7 @@
 
 import type React from "react"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -10,14 +10,16 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Loader2, Receipt, Lightbulb, Droplets, Tv, GraduationCap, KeyRound } from "lucide-react"
-import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp"
+import { useTransactionPinSetup } from "@/components/auth/transaction-pin-setup-dialog"
+import { useTransactionResultModal } from "@/components/ui/transaction-result-modal"
 
 interface BillsModalProps {
   isOpen: boolean
   onClose: () => void
   onSuccess: () => void
+  initialServiceType?: string
 }
 
 const billTypes = [
@@ -52,7 +54,7 @@ const providers = {
   ],
 }
 
-export function BillsModal({ isOpen, onClose, onSuccess }: BillsModalProps) {
+export function BillsModal({ isOpen, onClose, onSuccess, initialServiceType }: BillsModalProps) {
   const [formData, setFormData] = useState({
     serviceType: "",
     provider: "",
@@ -63,7 +65,24 @@ export function BillsModal({ isOpen, onClose, onSuccess }: BillsModalProps) {
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState("")
   const [pin, setPin] = useState("")
-  const { toast } = useToast()
+  const { ensureTransactionPin, transactionPinSetupDialog } = useTransactionPinSetup()
+  const { showSuccess, showFailure, transactionResultModal } = useTransactionResultModal()
+
+  useEffect(() => {
+    if (!isOpen) return
+    ensureTransactionPin()
+      .then((createdPin) => {
+        if (createdPin) setPin(createdPin)
+      })
+      .catch((setupError) => {
+        setError(setupError instanceof Error ? setupError.message : "Could not check transaction PIN")
+      })
+  }, [ensureTransactionPin, isOpen])
+
+  useEffect(() => {
+    if (!isOpen || !initialServiceType) return
+    setFormData((current) => ({ ...current, serviceType: initialServiceType, provider: "" }))
+  }, [initialServiceType, isOpen])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -134,17 +153,23 @@ export function BillsModal({ isOpen, onClose, onSuccess }: BillsModalProps) {
         throw new Error(data.error || "Bill payment failed")
       }
 
-      toast({
+      showSuccess({
         title: "Bill Payment Successful",
-        description: `₦${amount.toLocaleString()} ${formData.serviceType} payment completed`,
+        description: `₦${amount.toLocaleString()} ${formData.serviceType} payment completed.`,
+        transactionId: data.reference,
+        amount,
+        service: `${formData.provider} ${formData.serviceType}`,
+        onClose: () => {
+          onSuccess()
+          onClose()
+          setFormData({ serviceType: "", provider: "", recipient: "", amount: "", customerInfo: "" })
+          setPin("")
+        },
       })
-
-      onSuccess()
-      onClose()
-      setFormData({ serviceType: "", provider: "", recipient: "", amount: "", customerInfo: "" })
-      setPin("")
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Something went wrong")
+      const description = error instanceof Error ? error.message : "Something went wrong"
+      setError(description)
+      showFailure({ title: "Bill Payment Failed", description, errorCode: "BILL_PAYMENT_ERROR" })
     } finally {
       setIsLoading(false)
     }
@@ -153,6 +178,9 @@ export function BillsModal({ isOpen, onClose, onSuccess }: BillsModalProps) {
   const selectedBillType = billTypes.find((type) => type.value === formData.serviceType)
 
   return (
+    <>
+    {transactionPinSetupDialog}
+    {transactionResultModal}
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-[480px] overflow-hidden">
         <DialogHeader className="flex flex-col items-center justify-center text-center pb-2">
@@ -323,5 +351,6 @@ export function BillsModal({ isOpen, onClose, onSuccess }: BillsModalProps) {
         </form>
       </DialogContent>
     </Dialog>
+    </>
   )
 }

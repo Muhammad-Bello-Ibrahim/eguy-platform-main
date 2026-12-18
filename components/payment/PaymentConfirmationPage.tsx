@@ -4,6 +4,8 @@ import React, { useState, useEffect, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Loader2, CheckCircle, AlertCircle } from 'lucide-react';
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
+import { useTransactionPinSetup } from "@/components/auth/transaction-pin-setup-dialog";
+import { useTransactionResultModal } from "@/components/ui/transaction-result-modal";
 
 const PaymentConfirmationContent = () => {
     const searchParams = useSearchParams();
@@ -19,6 +21,19 @@ const PaymentConfirmationContent = () => {
     const [status, setStatus] = useState<'idle' | 'success' | 'error'>('idle');
     const [message, setMessage] = useState('');
     const [pin, setPin] = useState('');
+    const { ensureTransactionPin, transactionPinSetupDialog } = useTransactionPinSetup();
+    const { showSuccess, showFailure, transactionResultModal } = useTransactionResultModal();
+
+    useEffect(() => {
+        ensureTransactionPin()
+            .then((createdPin) => {
+                if (createdPin) setPin(createdPin);
+            })
+            .catch((setupError) => {
+                setStatus('error');
+                setMessage(setupError instanceof Error ? setupError.message : 'Could not check transaction PIN');
+            });
+    }, [ensureTransactionPin]);
 
     // Validate params
     const isValid = type && amount && recipient && provider;
@@ -80,15 +95,27 @@ const PaymentConfirmationContent = () => {
 
             setStatus('success');
             setMessage('Transaction Successful!');
-
-            // Redirect after delay
-            setTimeout(() => {
-                router.push('/dashboard');
-            }, 3000);
+            showSuccess({
+                title: "Transaction Successful",
+                description: "Your payment has been processed.",
+                amount: Number(amount),
+                service: `${provider} ${type}`,
+                onClose: () => router.push('/dashboard'),
+            });
 
         } catch (error: any) {
             setStatus('error');
-            setMessage(error.message || 'Something went wrong');
+            const description = error.message || 'Something went wrong';
+            setMessage(description);
+            showFailure({
+                title: "Transaction Failed",
+                description,
+                errorCode: "PAYMENT_ERROR",
+                onClose: () => {
+                    setStatus('idle');
+                    setMessage('');
+                },
+            });
         } finally {
             setIsLoading(false);
         }
@@ -96,6 +123,9 @@ const PaymentConfirmationContent = () => {
 
     if (status === 'success') {
         return (
+            <>
+            {transactionPinSetupDialog}
+            {transactionResultModal}
             <div className="bg-background-light dark:bg-background-dark text-slate-900 dark:text-slate-100 min-h-screen flex items-center justify-center font-[Manrope]">
                 <div className="text-center p-8">
                     <div className="w-20 h-20 bg-green-500/10 rounded-full flex items-center justify-center mx-auto mb-6">
@@ -111,10 +141,14 @@ const PaymentConfirmationContent = () => {
                     </button>
                 </div>
             </div>
+                </>
         );
     }
 
     return (
+        <>
+        {transactionPinSetupDialog}
+        {transactionResultModal}
         <div className="bg-background-light dark:bg-background-dark text-slate-900 dark:text-slate-100 min-h-screen flex items-center justify-center font-[Manrope]">
             {/* Background/Backdrop */}
             <div className="fixed inset-0 w-full h-full bg-[#10221ecc] backdrop-blur-[24px]"></div>
@@ -173,7 +207,7 @@ const PaymentConfirmationContent = () => {
                     )}
 
                     {/* Authorization Section */}
-                    {!isLoading && status !== 'error' && (
+                    {!isLoading && (
                         <div className="mb-10">
                             <p className="text-center text-white/60 text-xs uppercase tracking-widest font-bold mb-4">
                                 Enter 4-Digit Transaction PIN
@@ -202,7 +236,7 @@ const PaymentConfirmationContent = () => {
                     <div className="space-y-4">
                         <button
                             onClick={handleConfirm}
-                            disabled={!isValid || isLoading || pin.length !== 4}
+                            disabled={!isValid || isLoading || pin.length !== 4 || status === 'error'}
                             className="w-full bg-primary hover:bg-primary/90 text-background-dark font-extrabold py-4 rounded-xl transition-all shadow-lg shadow-primary/20 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             {isLoading ? <Loader2 className="animate-spin" /> : (
@@ -224,6 +258,7 @@ const PaymentConfirmationContent = () => {
                 </div>
             </div>
         </div>
+        </>
     );
 };
 

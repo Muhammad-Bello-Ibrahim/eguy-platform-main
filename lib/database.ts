@@ -116,6 +116,18 @@ export class Database {
     return { ...doc, id: doc._id.toString() }
   }
 
+  static async setTransactionPinIfMissing(id: string, transactionPin: string): Promise<boolean> {
+    const db = await this.getDb()
+    const result = await db.collection("users").updateOne(
+      {
+        _id: new ObjectId(id),
+        $or: [{ transactionPin: { $exists: false } }, { transactionPin: { $in: [null, ""] } }],
+      },
+      { $set: { transactionPin, updatedAt: new Date() } }
+    )
+    return result.modifiedCount === 1
+  }
+
   static async updateUserByEmail(email: string, updates: any) {
     if (typeof email !== "string") return null
     const db = await this.getDb()
@@ -368,6 +380,28 @@ export class Database {
       updatedAt: new Date()
     }
     const result = await db.collection("transactions").insertOne(transactionData)
+    const notificationType = data.type === "referral_bonus" ? "referral" : "transaction"
+    const notificationTitle = data.type === "deposit"
+      ? "Deposit initiated"
+      : data.type === "withdrawal"
+        ? "Withdrawal initiated"
+        : data.type === "referral_bonus"
+          ? "Referral reward received"
+          : "Payment processed"
+    try {
+      await this.createNotification({
+        userId: data.userId,
+        type: notificationType,
+        title: notificationTitle,
+        message: data.description,
+        amount: data.amount,
+        status: ["completed", "success"].includes(data.status) ? "success" : ["failed", "error"].includes(data.status) ? "error" : "info",
+        actionUrl: "/transactions",
+        metadata: { reference: data.reference, transactionType: data.type, transactionId: result.insertedId.toString() },
+      })
+    } catch (error) {
+      console.error("Transaction notification creation error:", error)
+    }
     return result.insertedId.toString()
   }
 
@@ -437,13 +471,103 @@ export class Database {
     amount?: number
     status?: string
     actionUrl?: string
+    metadata?: Record<string, unknown>
   }) {
     const db = await this.getDb()
     await db.collection("notifications").insertOne({
       ...data,
       read: false,
       createdAt: new Date(),
+      updatedAt: new Date(),
     })
+  }
+
+  static async createBroadcastNotification(data: {
+    type: "system" | "promotion"
+    title: string
+    message: string
+    actionUrl?: string
+    metadata?: Record<string, unknown>
+  }) {
+    const db = await this.getDb()
+    const users = await db.collection("users").find({}, { projection: { _id: 1 } }).toArray()
+    if (users.length === 0) return 0
+
+    const createdAt = new Date()
+    const result = await db.collection("notifications").insertMany(
+      users.map((user) => ({
+        userId: user._id.toString(),
+        ...data,
+        status: "info",
+        read: false,
+        createdAt,
+        updatedAt: createdAt,
+      }))
+    )
+    return result.insertedCount
+  }
+
+  static async getUserNotifications(userId: string, options: { type?: string; limit: number; offset: number }) {
+    const db = await this.getDb()
+    const query: Record<string, unknown> = { userId }
+    if (options.type === "unread") query.read = false
+    else if (options.type && options.type !== "all") query.type = options.type
+
+    const notifications = await db.collection("notifications")
+      .find(query)
+      .sort({ createdAt: -1 })
+      .skip(options.offset)
+      .limit(options.limit)
+      .toArray()
+
+    return notifications.map(({ _id, ...notification }) => ({
+      ...notification,
+      id: _id.toString(),
+    }))
+  }
+
+  static async getNotificationCount(userId: string, type = "all") {
+    const db = await this.getDb()
+    const query: Record<string, unknown> = { userId }
+    if (type === "unread") query.read = false
+    else if (type !== "all") query.type = type
+    return db.collection("notifications").countDocuments(query)
+  }
+
+  static async getUnreadNotificationCount(userId: string) {
+    return this.getNotificationCount(userId, "unread")
+  }
+
+  static async markNotificationsAsRead(userId: string, notificationIds: string[]) {
+    const db = await this.getDb()
+    const ids = notificationIds
+      .filter((id) => ObjectId.isValid(id))
+      .map((id) => new ObjectId(id))
+    if (ids.length === 0) return 0
+    const result = await db.collection("notifications").updateMany(
+      { userId, _id: { $in: ids } },
+      { $set: { read: true, updatedAt: new Date() } }
+    )
+    return result.modifiedCount
+  }
+
+  static async markAllNotificationsAsRead(userId: string) {
+    const db = await this.getDb()
+    const result = await db.collection("notifications").updateMany(
+      { userId, read: false },
+      { $set: { read: true, updatedAt: new Date() } }
+    )
+    return result.modifiedCount
+  }
+
+  static async deleteNotification(userId: string, notificationId: string) {
+    const db = await this.getDb()
+    if (!ObjectId.isValid(notificationId)) return false
+    const result = await db.collection("notifications").deleteOne({
+      userId,
+      _id: new ObjectId(notificationId),
+    })
+    return result.deletedCount === 1
   }
 
   // =========================

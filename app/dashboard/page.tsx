@@ -1,6 +1,6 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
-import { useToast } from "@/hooks/use-toast";
+import { useRouter } from "next/navigation";
 import { DashboardHeader } from "@/components/dashboard/redesign/DashboardHeader";
 import { BalanceCard } from "@/components/dashboard/redesign/BalanceCard";
 import { QuickActions } from "@/components/dashboard/redesign/QuickActions";
@@ -10,7 +10,7 @@ import { RecentActivity } from "@/components/dashboard/redesign/RecentActivity";
 import { DepositModal } from "@/components/dashboard/deposit-modal";
 import { WithdrawModal } from "@/components/dashboard/withdraw-modal";
 import { BillsModal } from "@/components/payments/bills-modal";
-import { useRouter } from "next/navigation";
+import { useTransactionResultModal } from "@/components/ui/transaction-result-modal";
 
 // Interface for Transaction (matching the one used in RecentActivity/API)
 interface Transaction {
@@ -36,7 +36,7 @@ export default function DashboardPage() {
   const [isLoadingTransactions, setIsLoadingTransactions] = useState(true);
 
   const [refreshKey, setRefreshKey] = useState(0);
-  const { toast } = useToast();
+  const { showSuccess, showFailure, transactionResultModal } = useTransactionResultModal();
 
   // Modals state
   const [isDepositModalOpen, setIsDepositModalOpen] = useState(false);
@@ -124,32 +124,42 @@ export default function DashboardPage() {
             const result = await verifyRes.json();
 
             if (!result.error) {
-              toast({
+              showSuccess({
                 title: "Deposit Successful",
-                description: `Your wallet has been credited with ₦${result.amount?.toLocaleString() || '...'}`,
-                duration: 5000,
+                description: "Your wallet has been credited.",
+                amount: result.amount,
+                service: "Wallet deposit",
+                transactionId: reference,
               });
               setRefreshKey((prev) => prev + 1);
             } else {
               // Only show error if it's not "Already credited"
               if (result.message !== "Already credited") {
-                toast({
-                  title: "Verification Failed",
-                  description: result.error,
-                  variant: "destructive",
-                });
+                showFailure({ title: "Deposit Failed", description: result.error, errorCode: "DEPOSIT_VERIFICATION_ERROR" });
               } else {
-                // Still refresh if it was already credited but we just got back
+                showSuccess({
+                  title: "Deposit Already Completed",
+                  description: "This deposit was already credited to your wallet.",
+                  amount: result.amount,
+                  service: "Wallet deposit",
+                  transactionId: reference,
+                });
                 setRefreshKey((prev) => prev + 1);
               }
             }
+          } else {
+            showFailure({
+              title: "Deposit Verification Failed",
+              description: "Could not identify your account to verify this deposit.",
+              errorCode: "DEPOSIT_VERIFICATION_ERROR",
+            });
           }
         } catch (error) {
           console.error("Verification error:", error);
-          toast({
-            title: "Verification Error",
+          showFailure({
+            title: "Deposit Verification Failed",
             description: "Could not verify transaction status. Please check your wallet.",
-            variant: "destructive",
+            errorCode: "DEPOSIT_VERIFICATION_ERROR",
           });
         } finally {
           // Clean up URL
@@ -163,7 +173,7 @@ export default function DashboardPage() {
 
       verifyTransaction();
     }
-  }, []);
+  }, [showFailure, showSuccess]);
 
   return (
     <div className="min-h-screen bg-background-light dark:bg-background-dark text-slate-900 dark:text-slate-100 font-display pb-24">
@@ -182,7 +192,7 @@ export default function DashboardPage() {
         <QuickActions
           onAction={(type) => {
             if (type === 'more') {
-              // Handle more actions logic or routing
+              router.push('/services');
             }
           }}
           isLoading={isLoadingUser}
@@ -214,6 +224,7 @@ export default function DashboardPage() {
         onClose={() => setIsBillsModalOpen(false)}
         onSuccess={handleTransactionSuccess}
       />
+      {transactionResultModal}
     </div>
   );
 }

@@ -7,10 +7,11 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Loader2, ShieldCheck, ChevronDown, ExternalLink, KeyRound } from "lucide-react"
-import { useToast } from "@/hooks/use-toast"
 import { useRouter } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp"
+import { useTransactionPinSetup } from "@/components/auth/transaction-pin-setup-dialog"
+import { useTransactionResultModal } from "@/components/ui/transaction-result-modal"
 
 interface WithdrawModalProps {
   isOpen: boolean
@@ -26,8 +27,9 @@ export function WithdrawModal({ isOpen, onClose, onSuccess }: WithdrawModalProps
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState("")
   const [isLoadingData, setIsLoadingData] = useState(true)
-  const { toast } = useToast()
   const router = useRouter()
+  const { ensureTransactionPin, transactionPinSetupDialog } = useTransactionPinSetup()
+  const { showSuccess, showFailure, transactionResultModal } = useTransactionResultModal()
 
   // Transaction fee calculation (2.5% of withdrawal amount)
   const transactionFee = amount ? Math.round(Number.parseFloat(amount) * 0.025) : 0
@@ -36,6 +38,13 @@ export function WithdrawModal({ isOpen, onClose, onSuccess }: WithdrawModalProps
   // Fetch user's payout account and balance on open
   useEffect(() => {
     if (isOpen) {
+      ensureTransactionPin()
+        .then((createdPin) => {
+          if (createdPin) setPin(createdPin)
+        })
+        .catch((setupError) => {
+          setError(setupError instanceof Error ? setupError.message : "Could not check transaction PIN")
+        })
       setIsLoadingData(true)
       Promise.all([
         fetch("/api/user").then(res => res.json()),
@@ -55,7 +64,7 @@ export function WithdrawModal({ isOpen, onClose, onSuccess }: WithdrawModalProps
         setIsLoadingData(false)
       })
     }
-  }, [isOpen])
+  }, [ensureTransactionPin, isOpen])
 
   const [otp, setOtp] = useState("")
   const [transferCode, setTransferCode] = useState("")
@@ -96,16 +105,25 @@ export function WithdrawModal({ isOpen, onClose, onSuccess }: WithdrawModalProps
         setTransferCode(result.transferCode)
         setStep('otp')
         setIsLoading(false)
-        toast({ title: "OTP Required", description: "Please enter the OTP sent to your phone." })
         return
       }
 
       setIsLoading(false)
-      onSuccess()
-      toast({ title: "Withdrawal requested", description: "Your withdrawal is being processed." })
-      onClose()
+      showSuccess({
+        title: "Withdrawal Requested",
+        description: "Your withdrawal is being processed.",
+        amount: withdrawAmount,
+        service: "Bank withdrawal",
+        transactionId: result.transfer?.reference,
+        onClose: () => {
+          onSuccess()
+          onClose()
+        },
+      })
     } catch (err: any) {
-      setError(err.message || "Withdrawal failed")
+      const description = err.message || "Withdrawal failed"
+      setError(description)
+      showFailure({ title: "Withdrawal Failed", description, errorCode: "WITHDRAWAL_ERROR" })
       setIsLoading(false)
     }
   }
@@ -126,11 +144,20 @@ export function WithdrawModal({ isOpen, onClose, onSuccess }: WithdrawModalProps
       if (!response.ok) throw new Error(result.error || "OTP Verification failed")
 
       setIsLoading(false)
-      onSuccess()
-      toast({ title: "Success", description: "Withdrawal confirmed successfully." })
-      onClose()
+      showSuccess({
+        title: "Withdrawal Successful",
+        description: "Your withdrawal has been confirmed.",
+        amount: Number.parseFloat(amount),
+        service: "Bank withdrawal",
+        onClose: () => {
+          onSuccess()
+          onClose()
+        },
+      })
     } catch (err: any) {
-      setError(err.message || "Verification failed")
+      const description = err.message || "Verification failed"
+      setError(description)
+      showFailure({ title: "Withdrawal Failed", description, errorCode: "WITHDRAWAL_OTP_ERROR" })
       setIsLoading(false)
     }
   }
@@ -155,6 +182,7 @@ export function WithdrawModal({ isOpen, onClose, onSuccess }: WithdrawModalProps
   }
 
   return (
+    <>
     <Dialog open={isOpen} onOpenChange={(open) => !open && handleSuccessClose()}>
       <DialogContent className="sm:max-w-md bg-white dark:bg-[#131321] border border-slate-100 dark:border-white/10 text-slate-900 dark:text-white rounded-3xl p-0 overflow-hidden shadow-[0_-10px_40px_rgba(0,0,0,0.1)] dark:shadow-[0_-10px_40px_rgba(0,0,0,0.5)]">
         {/* iOS Grabber */}
@@ -380,5 +408,8 @@ export function WithdrawModal({ isOpen, onClose, onSuccess }: WithdrawModalProps
         )}
       </DialogContent>
     </Dialog>
+    {transactionPinSetupDialog}
+    {transactionResultModal}
+    </>
   )
 }

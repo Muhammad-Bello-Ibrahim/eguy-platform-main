@@ -14,6 +14,7 @@ import { ErrorModal } from "@/components/ui/error-modal"
 import { cn } from "@/lib/utils"
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp"
 import { KeyRound } from "lucide-react"
+import { useTransactionPinSetup } from "@/components/auth/transaction-pin-setup-dialog"
 
 interface AirtimeModalProps {
   isOpen: boolean
@@ -36,6 +37,18 @@ export function AirtimeModal({ isOpen, onClose, onSuccess }: AirtimeModalProps) 
   const [errorModalOpen, setErrorModalOpen] = useState(false)
   const [transactionData, setTransactionData] = useState<any>(null)
   const { toast } = useToast()
+  const { ensureTransactionPin, transactionPinSetupDialog } = useTransactionPinSetup()
+
+  useEffect(() => {
+    if (!isOpen) return
+    ensureTransactionPin()
+      .then((createdPin) => {
+        if (createdPin) setPin(createdPin)
+      })
+      .catch((setupError) => {
+        setError(setupError instanceof Error ? setupError.message : "Could not check transaction PIN")
+      })
+  }, [ensureTransactionPin, isOpen])
 
   useEffect(() => {
     async function fetchPlans() {
@@ -138,6 +151,7 @@ export function AirtimeModal({ isOpen, onClose, onSuccess }: AirtimeModalProps) 
 
   return (
     <>
+      {transactionPinSetupDialog}
       <Dialog open={isOpen} onOpenChange={onClose}>
         <DialogContent className="sm:max-w-[425px] overflow-hidden">
           <DialogHeader className="flex flex-col items-center justify-center text-center pb-2">
