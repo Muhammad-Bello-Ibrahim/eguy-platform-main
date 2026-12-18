@@ -6,10 +6,11 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Check, Crown, Star, Zap, Loader2, KeyRound } from "lucide-react"
-import { useToast } from "@/hooks/use-toast"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp"
+import { useTransactionPinSetup } from "@/components/auth/transaction-pin-setup-dialog"
 import { Label } from "@/components/ui/label"
+import { useTransactionResultModal } from "@/components/ui/transaction-result-modal"
 
 interface SubscriptionPacksProps {
   onSubscriptionSuccess: () => void
@@ -39,23 +40,25 @@ export function SubscriptionPacks({ onSubscriptionSuccess }: SubscriptionPacksPr
   const [error, setError] = useState("")
   const [showPinModal, setShowPinModal] = useState(false)
   const [pin, setPin] = useState("")
-  const { toast } = useToast()
+  const { ensureTransactionPin, transactionPinSetupDialog } = useTransactionPinSetup()
+  const { showSuccess, showFailure, transactionResultModal } = useTransactionResultModal()
 
   const handleActivate = async () => {
-    if (pin.length !== 4) {
-      setError("Please enter your 4-digit transaction PIN")
-      return
-    }
     setError("")
     setIsLoading(true)
 
     try {
+      const createdPin = await ensureTransactionPin()
+      const transactionPin = createdPin || pin
+      if (transactionPin.length !== 4) {
+        throw new Error("Please enter your 4-digit transaction PIN")
+      }
       const response = await fetch("/api/referrals/subscribe", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ packId: 'activation', pin }), // Sending dummy packId
+        body: JSON.stringify({ packId: 'activation', pin: transactionPin }),
       })
 
       const data = await response.json()
@@ -64,16 +67,21 @@ export function SubscriptionPacks({ onSubscriptionSuccess }: SubscriptionPacksPr
         throw new Error(data.error || "Activation failed")
       }
 
-      toast({
-        title: "Activation Successful!",
-        description: `Welcome to ElevateX! You are now an active member.`,
+      showSuccess({
+        title: "Activation Successful",
+        description: "Welcome to ElevateX! You are now an active member.",
+        amount: ActivationCard.price,
+        service: "ElevateX activation",
+        onClose: () => {
+          setShowPinModal(false)
+          setPin("")
+          onSubscriptionSuccess()
+        },
       })
-
-      setShowPinModal(false)
-      setPin("")
-      onSubscriptionSuccess()
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Something went wrong")
+      const description = error instanceof Error ? error.message : "Something went wrong"
+      setError(description)
+      showFailure({ title: "Activation Failed", description, errorCode: "ELEVATEX_ACTIVATION_ERROR" })
     } finally {
       setIsLoading(false)
     }
@@ -184,6 +192,8 @@ export function SubscriptionPacks({ onSubscriptionSuccess }: SubscriptionPacksPr
         </div>
       </div>
 
+      {transactionPinSetupDialog}
+      {transactionResultModal}
       {/* PIN Verification Dialog */}
       <Dialog open={showPinModal} onOpenChange={(open) => !open && setShowPinModal(false)}>
         <DialogContent className="sm:max-w-[360px] bg-white dark:bg-[#131321] border border-slate-100 dark:border-white/10 text-slate-900 dark:text-white rounded-3xl p-6 overflow-hidden">

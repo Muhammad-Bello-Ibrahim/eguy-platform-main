@@ -11,6 +11,14 @@ export async function POST(request: NextRequest) {
 
     const user = session.user as any;
 
+    const account = await Database.findUserById(user.id)
+    if (!account) {
+      return NextResponse.json({ error: "User not found" }, { status: 404 })
+    }
+    if (!account.transactionPin) {
+      return NextResponse.json({ error: "Create a transaction PIN before making a deposit" }, { status: 400 })
+    }
+
     const { amount } = await request.json()
 
     if (!amount || amount <= 0) {

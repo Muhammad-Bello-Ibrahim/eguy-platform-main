@@ -11,10 +11,11 @@ interface QuickActionsProps {
 }
 
 export function QuickActions({ onAction, isLoading }: QuickActionsProps) {
+    const router = useRouter();
+
     if (isLoading) {
         return <QuickActionsSkeleton />;
     }
-    const router = useRouter();
 
     const actions = [
         {
@@ -33,14 +34,14 @@ export function QuickActions({ onAction, isLoading }: QuickActionsProps) {
             onClick: () => router.push('/services/cable')
         },
         {
-            label: "Referrals",
-            icon: "group_add",
-            onClick: () => router.push('/elevatex')
+            label: "Electricity",
+            icon: "bolt",
+            onClick: () => router.push('/services/electricity')
         },
         {
             label: "More",
             icon: "apps",
-            onClick: () => onAction('more') // Or navigate to a services page
+            onClick: () => onAction('more')
         }
     ];
 
@@ -51,8 +52,8 @@ export function QuickActions({ onAction, isLoading }: QuickActionsProps) {
             </div>
 
             <div className="flex gap-4 overflow-x-auto no-scrollbar -mx-6 px-6 pb-2">
-                {actions.map((action, index) => (
-                    <div key={index} className="flex flex-col items-center gap-2 min-w-[72px]">
+                {actions.map((action) => (
+                    <div key={action.label} className="flex flex-col items-center gap-2 min-w-[72px]">
                         <button
                             onClick={action.onClick}
                             className="w-14 h-14 rounded-2xl bg-white dark:bg-card-dark text-primary flex items-center justify-center border border-primary/10 hover:border-primary/40 hover:bg-primary/5 transition-all active:scale-95 shadow-sm"
