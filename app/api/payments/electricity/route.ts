@@ -334,5 +334,36 @@ export async function POST(request: NextRequest) {
       console.error("Electricity payment could not be completed")
       return NextResponse.json({ error: "Electricity payment could not be completed. Contact support before retrying." }, { status: 500 })
     }
-  })
+    // Deduct from wallet. Note: this happens after the electricity token was
+    // already issued by SubAndGain, so a failed deduction here (very rare —
+    // only if balance changed between the check above and now) can't be
+    // undone by rejecting the request; we log it clearly so it surfaces in
+    // reconciliation instead of silently under-charging the user.
+    const debit = await Database.updateUserWallet(session.user.id, -amount);
+    if (!debit.success) {
+      console.error("Electricity payment delivered but wallet debit failed (insufficient balance at debit time):", { userId: session.user.id, amount });
+    }
+    // Record transaction
+    await Database.createTransaction({
+      userId: session.user.id,
+      type: "payment",
+      amount: amount,
+      description: `${disco} electricity payment for meter ${meterNumber}`,
+      status: subaData.status || "pending",
+      reference: subaData.trans_id || null,
+      metadata: { disco, meterType, meterNumber, subaRes: subaData },
+    });
+    return NextResponse.json({
+      message: "Electricity payment successful",
+      reference: subaData.trans_id,
+      amount,
+      disco,
+      meterType,
+      meterNumber,
+      subaData,
+    });
+  } catch (error) {
+    console.error("Electricity payment error:", error)
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 })
+  }
 }
