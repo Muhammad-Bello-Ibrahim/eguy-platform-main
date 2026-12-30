@@ -581,13 +581,13 @@ export class Database {
 
   static async updateUserById(id: string, updates: any) {
     const db = await this.getDb()
-    const result = await db.collection("users").findOneAndUpdate(
+    const user = await db.collection("users").findOneAndUpdate(
       { _id: new ObjectId(id) },
       { $set: { ...updates, updatedAt: new Date() } },
       { returnDocument: "after" }
-    ) as any
-    if (!result || !result.value) return null
-    return { ...result.value, id: result.value._id.toString() }
+    )
+    if (!user) return null
+    return { ...user, id: user._id.toString() }
   }
 
   static async setTransactionPinIfMissing(id: string, transactionPin: string): Promise<boolean> {
@@ -604,13 +604,13 @@ export class Database {
 
   static async updateUserByEmail(email: string, updates: any) {
     const db = await this.getDb()
-    const result = await db.collection("users").findOneAndUpdate(
+    const user = await db.collection("users").findOneAndUpdate(
       { email },
       { $set: { ...updates, updatedAt: new Date() } },
       { returnDocument: "after" }
-    ) as any
-    if (!result || !result.value) return null
-    return { ...result.value, id: result.value._id.toString() }
+    )
+    if (!user) return null
+    return { ...user, id: user._id.toString() }
   }
 
   static async updateUserWallet(userId: string, amount: number) {
