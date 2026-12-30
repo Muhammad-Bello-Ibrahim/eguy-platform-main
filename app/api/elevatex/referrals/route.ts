@@ -11,30 +11,39 @@ export async function GET() {
     if (!session || !(session.user as any)?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    // Get direct and indirect referrals for the user
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const userId = (session.user as any).id;
-    const directReferrals = await Database.getUserReferrals(userId) || [];
-    // For multi-level, recursively fetch referrals for each referred user
-    async function getReferralTree(userId: string, level: number = 1): Promise<any[]> {
-      const referrals = await Database.getUserReferrals(userId) || [];
-      const tree = [];
-      for (const ref of referrals) {
-        const referredUser = await Database.findUserById(ref.referredId);
-        const user = referredUser ? {
-          fullName: referredUser.fullName,
-          email: referredUser.email, // Optional: mask this?
-          // avatar: referredUser.avatar // if available
-        } : { fullName: "Unknown User" };
+    const visited = new Set([userId]);
 
-        const children = level < 5 ? await getReferralTree(ref.referredId, level + 1) : [];
-        tree.push({ ...ref, user, children });
+    async function getReferralTree(parentId: string, level = 1): Promise<any[]> {
+      if (level > 5) return [];
+
+      const members = await Database.getElevateXMatrixChildren(parentId);
+      const tree = [];
+      for (const member of members) {
+        if (visited.has(member.id)) continue;
+        visited.add(member.id);
+
+        const children = await getReferralTree(member.id, level + 1);
+        tree.push({
+          id: member.id,
+          referrerId: parentId,
+          referredId: member.id,
+          level,
+          status: member.elevatexActivated ? "active" : "inactive",
+          createdAt: member.autoPlacedAt || member.createdAt,
+          user: { fullName: member.fullName, email: member.email },
+          children,
+        });
       }
       return tree;
     }
-    const referralTree = await getReferralTree(userId) || [];
+    const [directReferrals, referralTree] = await Promise.all([
+      Database.getUserReferrals(userId),
+      getReferralTree(userId),
+    ]);
     return NextResponse.json({ directReferrals, referralTree });
   } catch (error) {
-    return NextResponse.json({ directReferrals: [], referralTree: [], error: (error as any)?.message || "Unknown error" }, { status: 200 });
+    console.error("ElevateX referrals error:", error);
+    return NextResponse.json({ error: "Unable to load referral network" }, { status: 500 });
   }
 }

@@ -58,6 +58,8 @@ export default function ElevatexPage() {
 	const [elevatexTransactions, setElevatexTransactions] = useState<any[]>([]);
 	const [transactionsLoading, setTransactionsLoading] = useState(false);
 	const [referralTree, setReferralTree] = useState<any[]>([]); // Dynamic tree data
+	const [networkError, setNetworkError] = useState<string | null>(null);
+	const [networkLoading, setNetworkLoading] = useState(false);
 	// User Details Modal Logic (Moved to Top)
 	const [selectedNode, setSelectedNode] = useState<any>(null);
 
@@ -107,30 +109,35 @@ export default function ElevatexPage() {
 		if (subscribed) {
 			setTransactionsLoading(true);
 			fetch("/api/elevatex/transactions")
-				.then((res) => res.json())
-				.then((data) => {
+				.then(async (res) => {
+					const data = await res.json();
+					if (!res.ok) throw new Error(data.error || "Failed to load ElevateX transactions");
 					setElevatexTransactions(data.transactions || []);
+					const fallbackEarnings = (data.transactions || [])
+						.filter((tx: any) => tx.type === "referral_bonus" && tx.status === "completed")
+						.reduce((sum: number, tx: any) => sum + (tx.amount || 0), 0);
+					setEarnings(typeof data.totalEarnings === "number" ? data.totalEarnings : fallbackEarnings);
 				})
+				.catch((error) => console.error("Failed to load ElevateX transactions", error))
 				.finally(() => setTransactionsLoading(false));
 
 			// Fetch referrals for tree
+			setNetworkLoading(true);
 			fetch("/api/elevatex/referrals")
-				.then((res) => res.json())
-				.then((data) => {
-					setReferralTree(data.referralTree || []);
-				});
+				.then(async (res) => {
+					const data = await res.json();
+					if (!res.ok) throw new Error(data.error || "Failed to load referral network");
+					setReferralTree(Array.isArray(data.referralTree) ? data.referralTree : []);
+					setNetworkError(null);
+				})
+				.catch((error) => {
+					console.error("Failed to load ElevateX network", error);
+					setReferralTree([]);
+					setNetworkError("Unable to load your network right now.");
+				})
+				.finally(() => setNetworkLoading(false));
 		}
 	}, [subscribed]);
-
-	// Calculate dynamic earnings
-	useEffect(() => {
-		if (elevatexTransactions.length > 0) {
-			const totalEarnings = elevatexTransactions
-				.filter((tx: any) => tx.type === 'earning' || tx.type === 'referral_bonus')
-				.reduce((sum: number, tx: any) => sum + (tx.amount || 0), 0);
-			setEarnings(totalEarnings);
-		}
-	}, [elevatexTransactions]);
 
 	const handleActivateElevatex = async () => {
 		setActivating(true);
@@ -323,6 +330,15 @@ export default function ElevatexPage() {
 									data={referralTree}
 									onNodeClick={(node) => setSelectedNode(node)}
 								/>
+								{networkError ? (
+									<p className="mt-4 text-center text-xs text-rose-400">{networkError}</p>
+								) : networkLoading ? (
+									<p className="mt-4 text-center text-xs text-slate-500">Loading network...</p>
+								) : referralTree.length === 0 && (
+									<p className="mt-4 text-center text-xs text-slate-500">
+										No activated members are currently placed in your network.
+									</p>
+								)}
 							</div>
 						</div>
 					</section>
