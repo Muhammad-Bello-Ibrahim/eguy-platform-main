@@ -12,8 +12,11 @@ export async function GET(request: NextRequest) {
 
     const userId = session.user.id;
 
-    // Get all transactions for the user
-    const allTransactions = await Database.getUserTransactions(userId);
+    // Load recent activity separately from the lifetime referral total.
+    const [allTransactions, totalEarnings] = await Promise.all([
+      Database.getUserTransactions(userId),
+      Database.getUserReferralEarnings(userId),
+    ]);
 
     // Filter ElevateX-related transactions:
     // 1. ElevateX activation transaction
@@ -30,7 +33,8 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({ 
       transactions: sortedTransactions,
-      count: sortedTransactions.length
+      count: sortedTransactions.length,
+      totalEarnings,
     });
   } catch (error) {
     console.error("ElevateX transactions error:", error);

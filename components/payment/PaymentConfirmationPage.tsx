@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Loader2, CheckCircle, AlertCircle } from 'lucide-react';
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { useTransactionPinSetup } from "@/components/auth/transaction-pin-setup-dialog";
 import { useTransactionResultModal } from "@/components/ui/transaction-result-modal";
+import { ElectricityReceipt, type ElectricityReceiptData } from "@/components/receipt/electricity-receipt";
 
 const PaymentConfirmationContent = () => {
     const searchParams = useSearchParams();
@@ -16,11 +17,14 @@ const PaymentConfirmationContent = () => {
     const recipient = searchParams.get('recipient') || searchParams.get('phone');
     const provider = searchParams.get('provider') || searchParams.get('network');
     const bundleName = searchParams.get('bundleName');
+    const verificationId = searchParams.get('verificationId');
 
     const [isLoading, setIsLoading] = useState(false);
-    const [status, setStatus] = useState<'idle' | 'success' | 'error'>('idle');
+    const [status, setStatus] = useState<'idle' | 'success' | 'error' | 'pending'>('idle');
     const [message, setMessage] = useState('');
     const [pin, setPin] = useState('');
+    const [electricityReceipt, setElectricityReceipt] = useState<ElectricityReceiptData | null>(null);
+    const idempotencyKeyRef = useRef<string | null>(null);
     const { ensureTransactionPin, transactionPinSetupDialog } = useTransactionPinSetup();
     const { showSuccess, showFailure, transactionResultModal } = useTransactionResultModal();
 
@@ -36,7 +40,7 @@ const PaymentConfirmationContent = () => {
     }, [ensureTransactionPin]);
 
     // Validate params
-    const isValid = type && amount && recipient && provider;
+    const isValid = type && amount && recipient && provider && (type !== 'electricity' || verificationId);
 
     const handleConfirm = async () => {
         if (!isValid || isLoading) return;
@@ -77,6 +81,8 @@ const PaymentConfirmationContent = () => {
                     meterType: meterType,   // 'PRE' or 'POST'
                     meterNumber: recipient, // Meter number
                     amount: Number(amount),
+                    verificationId,
+                    idempotencyKey: idempotencyKeyRef.current || (idempotencyKeyRef.current = crypto.randomUUID()),
                     pin
                 };
             }
@@ -91,6 +97,35 @@ const PaymentConfirmationContent = () => {
 
             if (!res.ok) {
                 throw new Error(data.error || 'Transaction failed');
+            }
+
+            if (type === 'electricity') {
+                const receiptData: ElectricityReceiptData = {
+                    disco: data.disco || provider || '',
+                    providerName: data.providerName || data.disco || provider,
+                    customerName: data.customerName || null,
+                    meterNumber: data.meterNumber || recipient || '',
+                    meterType: (data.meterType || searchParams.get('meterType') || 'PRE') as 'PRE' | 'POST',
+                    amount: Number(data.amount ?? amount),
+                    meterToken: data.meterToken || null,
+                    reference: data.reference,
+                    providerReference: data.providerReference || null,
+                    createdAt: data.createdAt || new Date().toISOString(),
+                    status: data.status || 'approved',
+                    message: data.message,
+                };
+                setElectricityReceipt(receiptData);
+                if (data.status === 'pending') {
+                    setStatus('pending');
+                    setMessage(data.message || 'Your payment is awaiting provider confirmation.');
+                    return;
+                }
+                if (['failed', 'cancelled'].includes(data.status)) {
+                    throw new Error(data.message || 'The electricity provider could not complete this payment');
+                }
+                setStatus('success');
+                setMessage(data.message || 'Electricity payment approved');
+                return;
             }
 
             setStatus('success');
@@ -121,27 +156,97 @@ const PaymentConfirmationContent = () => {
         }
     };
 
-    if (status === 'success') {
+    const refreshElectricityStatus = async () => {
+        if (!electricityReceipt?.reference || isLoading) return;
+        setIsLoading(true);
+        try {
+            const response = await fetch(
+                `/api/payments/electricity/status?reference=${encodeURIComponent(electricityReceipt.reference)}`,
+            );
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || "Could not check payment status");
+            setElectricityReceipt((current) => current ? {
+                ...current,
+                disco: data.disco || current.disco,
+                providerName: data.providerName || current.providerName,
+                customerName: data.customerName ?? current.customerName,
+                meterNumber: data.meterNumber || current.meterNumber,
+                meterType: data.meterType || current.meterType,
+                amount: data.amount ?? current.amount,
+                meterToken: data.meterToken ?? current.meterToken,
+                providerReference: data.providerReference ?? current.providerReference,
+                status: data.status || current.status,
+                message: data.message,
+            } : current);
+            setStatus(data.status === "completed" ? "success" : data.status === "failed" ? "error" : "pending");
+            setMessage(data.message || "");
+        } catch (error) {
+            setMessage(error instanceof Error ? error.message : "Could not check payment status");
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    if (status === 'success' || status === 'pending') {
         return (
             <>
             {transactionPinSetupDialog}
             {transactionResultModal}
             <div className="bg-background-light dark:bg-background-dark text-slate-900 dark:text-slate-100 min-h-screen flex items-center justify-center font-[Manrope]">
-                <div className="text-center p-8">
-                    <div className="w-20 h-20 bg-green-500/10 rounded-full flex items-center justify-center mx-auto mb-6">
-                        <CheckCircle className="w-10 h-10 text-green-500" />
+                <div className="w-full max-w-lg space-y-5 p-5">
+                    {type === 'electricity' && electricityReceipt ? (
+                        <>
+                            <ElectricityReceipt transaction={electricityReceipt} />
+                            {status === 'pending' && (
+                                <button
+                                    onClick={() => { void refreshElectricityStatus(); }}
+                                    disabled={isLoading}
+                                    className="w-full rounded-xl border border-primary/30 bg-primary/10 px-5 py-3 font-bold text-primary disabled:opacity-50"
+                                >
+                                    {isLoading ? "Checking provider status..." : "Refresh payment status"}
+                                </button>
+                            )}
+                            <button
+                                onClick={() => router.push('/transactions')}
+                                className="w-full rounded-xl bg-primary px-5 py-3 font-bold text-background-dark"
+                            >
+                                View transaction history
+                            </button>
+                        </>
+                    ) : (
+                    <div className="text-center p-8">
+                        <div className="w-20 h-20 bg-green-500/10 rounded-full flex items-center justify-center mx-auto mb-6">
+                            <CheckCircle className="w-10 h-10 text-green-500" />
+                        </div>
+                        <h2 className="text-2xl font-bold mb-2">Payment Successful!</h2>
+                        <p className="text-slate-500 mb-8">Your transaction has been processed.</p>
+                        <button
+                            onClick={() => router.push('/dashboard')}
+                            className="bg-primary text-background-dark font-bold py-3 px-8 rounded-xl"
+                        >
+                            Back to Dashboard
+                        </button>
                     </div>
-                    <h2 className="text-2xl font-bold mb-2">Payment Successful!</h2>
-                    <p className="text-slate-500 mb-8">Your transaction has been processed.</p>
-                    <button
-                        onClick={() => router.push('/dashboard')}
-                        className="bg-primary text-background-dark font-bold py-3 px-8 rounded-xl"
-                    >
-                        Back to Dashboard
-                    </button>
+                    )}
                 </div>
             </div>
                 </>
+        );
+    }
+
+    if (status === 'error' && type === 'electricity' && electricityReceipt) {
+        return (
+            <div className="min-h-screen bg-background-dark px-5 py-10 text-slate-100">
+                <div className="mx-auto max-w-lg space-y-5">
+                    <ElectricityReceipt transaction={{ ...electricityReceipt, status: 'failed', message }} />
+                    <button
+                        onClick={() => router.push('/transactions')}
+                        className="w-full rounded-xl bg-primary px-5 py-3 font-bold text-background-dark"
+                    >
+                        View transaction history
+                    </button>
+                </div>
+            </div>
         );
     }
 
@@ -185,6 +290,14 @@ const PaymentConfirmationContent = () => {
                                 <span className="text-white/50 text-sm">Recipient</span>
                                 <span className="text-white font-medium text-sm">{recipient}</span>
                             </div>
+                            {type === 'electricity' && (
+                                <div className="flex justify-between items-center">
+                                    <span className="text-white/50 text-sm">Meter type</span>
+                                    <span className="text-white font-medium text-sm">
+                                        {searchParams.get('meterType') === 'POST' ? 'Postpaid' : 'Prepaid'}
+                                    </span>
+                                </div>
+                            )}
                             <div className="flex justify-between items-center">
                                 <span className="text-white/50 text-sm">Service Fee</span>
                                 <span className="text-white font-medium text-sm">₦0.00</span>

@@ -1,7 +1,8 @@
-import { MongoClient, Db, ObjectId } from "mongodb"
+import { MongoClient, Db, ObjectId, Document } from "mongodb"
 
 let cachedClient: MongoClient | null = null
 let cachedDb: Db | null = null
+let electricityIndexesReady: Promise<void> | null = null
 
 export interface LinkedAccount {
   id: string
@@ -50,6 +51,483 @@ export class Database {
     cachedDb = client.db(process.env.MONGODB_DB)
     console.log("✅ MongoDB Connected")
     return cachedDb
+  }
+
+  private static async ensureElectricityIndexes(db: Db) {
+    if (!electricityIndexesReady) {
+      electricityIndexesReady = Promise.all([
+        db.collection("transactions").createIndex(
+          { userId: 1, idempotencyKey: 1 },
+          {
+            unique: true,
+            partialFilterExpression: { idempotencyKey: { $type: "string" } },
+            name: "electricity_user_idempotency_unique",
+          },
+        ),
+        db.collection("wallet_ledger").createIndex(
+          { operationId: 1 },
+          { unique: true, name: "wallet_ledger_operation_unique" },
+        ),
+        db.collection("electricity_verifications").createIndex(
+          { expiresAt: 1 },
+          { expireAfterSeconds: 0, name: "electricity_verification_expiry" },
+        ),
+        db.collection("notifications").createIndex(
+          { userId: 1, createdAt: -1 },
+          { name: "electricity_notification_user_date" },
+        ),
+      ]).then(() => undefined).catch((error) => {
+        electricityIndexesReady = null
+        throw error
+      })
+    }
+    await electricityIndexesReady
+  }
+
+  static async createElectricityVerification(data: {
+    userId: string
+    disco: string
+    meterNumber: string
+    meterType: "PRE" | "POST"
+    customerName: string | null
+    encryptedToken: { ciphertext: string; iv: string; tag: string }
+    expiresAt: Date
+  }) {
+    const db = await this.getDb()
+    await this.ensureElectricityIndexes(db)
+    const now = new Date()
+    const result = await db.collection("electricity_verifications").insertOne({
+      ...data,
+      consumedAt: null,
+      createdAt: now,
+    })
+    return result.insertedId.toString()
+  }
+
+  static async getElectricityVerification(id: string, userId: string) {
+    if (!ObjectId.isValid(id)) return null
+    const db = await this.getDb()
+    return db.collection("electricity_verifications").findOne({
+      _id: new ObjectId(id),
+      userId,
+      expiresAt: { $gt: new Date() },
+      consumedAt: null,
+    })
+  }
+
+  static async findElectricityTransactionByIdempotencyKey(
+    userId: string,
+    idempotencyKey: string,
+  ): Promise<any | null> {
+    const db = await this.getDb()
+    const transaction = await db.collection("transactions").findOne({
+      userId,
+      idempotencyKey,
+      "metadata.serviceType": "electricity",
+    })
+    if (!transaction) return null
+    return { ...transaction, id: transaction._id.toString() }
+  }
+
+  static async initiateElectricityTransaction(data: {
+    userId: string
+    idempotencyKey: string
+    verificationId: string
+    reference: string
+    disco: string
+    meterNumber: string
+    meterType: "PRE" | "POST"
+    amount: number
+    customerName: string | null
+  }): Promise<{ transaction: Record<string, any>; created: boolean }> {
+    const db = await this.getDb()
+    await this.ensureElectricityIndexes(db)
+    const client = cachedClient
+    if (!client) throw new Error("Database connection is unavailable")
+    const session = client.startSession()
+    let result: { transaction: Record<string, any>; created: boolean } | null = null
+
+    try {
+      await session.withTransaction(async () => {
+        const transactions = db.collection("transactions")
+        const existing = await transactions.findOne(
+          { userId: data.userId, idempotencyKey: data.idempotencyKey },
+          { session },
+        )
+        if (existing) {
+          result = {
+            transaction: { ...existing, id: existing._id.toString() },
+            created: false,
+          }
+          return
+        }
+
+        const unresolved = await transactions.findOne(
+          {
+            userId: data.userId,
+            "metadata.serviceType": "electricity",
+            "metadata.electricity.disco": data.disco,
+            "metadata.electricity.meterNumber": data.meterNumber,
+            "metadata.electricity.meterType": data.meterType,
+            status: { $in: ["initiated", "processing", "pending"] },
+          },
+          { session, projection: { reference: 1 } },
+        )
+        if (unresolved) {
+          throw new Error("An electricity payment for this meter is already pending")
+        }
+
+        const verification = await db.collection("electricity_verifications").findOne(
+          {
+            _id: new ObjectId(data.verificationId),
+            userId: data.userId,
+            disco: data.disco,
+            meterNumber: data.meterNumber,
+            meterType: data.meterType,
+            expiresAt: { $gt: new Date() },
+            consumedAt: null,
+          },
+          { session },
+        )
+        if (!verification) throw new Error("Electricity meter verification has expired or does not match")
+
+        const walletUpdate = await db.collection("users").updateOne(
+          { _id: new ObjectId(data.userId), walletBalance: { $gte: data.amount } },
+          { $inc: { walletBalance: -data.amount }, $set: { updatedAt: new Date() } },
+          { session },
+        )
+        if (!walletUpdate.modifiedCount) throw new Error("Insufficient wallet balance")
+
+        const now = new Date()
+        const transaction = {
+          userId: data.userId,
+          type: "payment",
+          amount: data.amount,
+          description: `${data.disco} electricity payment for meter ${data.meterNumber}`,
+          status: "processing",
+          reference: data.reference,
+          idempotencyKey: data.idempotencyKey,
+          provider: data.disco,
+          recipient: data.meterNumber,
+          createdAt: now,
+          updatedAt: now,
+          metadata: {
+            serviceType: "electricity",
+            provider: data.disco,
+            recipient: data.meterNumber,
+            customerInfo: data.customerName,
+            lifecycleStatus: "PROCESSING",
+            lifecycleHistory: [
+              { status: "INITIATED", at: now },
+              { status: "PROCESSING", at: now },
+            ],
+            electricity: {
+              disco: data.disco,
+              meterNumber: data.meterNumber,
+              meterType: data.meterType,
+              customerName: data.customerName,
+              providerReference: null,
+              reconcileAttempts: 0,
+              nextReconcileAt: null,
+            },
+          },
+        }
+        const inserted = await transactions.insertOne(transaction, { session })
+        const wallet = await db.collection("users").findOne(
+          { _id: new ObjectId(data.userId) },
+          { projection: { walletBalance: 1 }, session },
+        )
+        await db.collection("wallet_ledger").insertOne(
+          {
+            userId: data.userId,
+            operationId: `electricity-reservation:${data.reference}`,
+            transactionReference: data.reference,
+            type: "electricity_reservation",
+            status: "reserved",
+            amount: -data.amount,
+            balanceAfter: wallet?.walletBalance,
+            createdAt: now,
+          },
+          { session },
+        )
+        await db.collection("notifications").insertOne(
+          {
+            userId: data.userId,
+            type: "transaction",
+            title: "Electricity payment processing",
+            message: `Your ${data.disco} electricity payment is being processed.`,
+            amount: data.amount,
+            status: "info",
+            actionUrl: "/transactions",
+            metadata: {
+              reference: data.reference,
+              transactionType: "payment",
+              transactionId: inserted.insertedId.toString(),
+              serviceType: "electricity",
+            },
+            read: false,
+            createdAt: now,
+            updatedAt: now,
+          },
+          { session },
+        )
+        const consumed = await db.collection("electricity_verifications").updateOne(
+          {
+            _id: verification._id,
+            userId: data.userId,
+            disco: data.disco,
+            meterNumber: data.meterNumber,
+            meterType: data.meterType,
+            expiresAt: { $gt: now },
+            consumedAt: null,
+          },
+          {
+            $set: { consumedAt: now, usedByTransaction: data.reference },
+            $unset: { encryptedToken: "" },
+          },
+          { session },
+        )
+        if (!consumed.modifiedCount) throw new Error("Electricity meter verification has already been used")
+
+        result = {
+          transaction: { ...transaction, id: inserted.insertedId.toString() },
+          created: true,
+        }
+      })
+    } catch (error) {
+      if ((error as { code?: number })?.code === 11000) {
+        const existing = await db.collection("transactions").findOne({
+          userId: data.userId,
+          idempotencyKey: data.idempotencyKey,
+        })
+        if (existing) {
+          return { transaction: { ...existing, id: existing._id.toString() }, created: false }
+        }
+      }
+      throw error
+    } finally {
+      await session.endSession()
+    }
+
+    if (!result) throw new Error("Unable to initiate electricity transaction")
+    return result
+  }
+
+  static async finalizeElectricityTransaction(data: {
+    userId: string
+    reference: string
+    status: "completed" | "pending" | "failed" | "cancelled"
+    lifecycleStatus: "APPROVED" | "PENDING" | "FAILED" | "CANCELLED"
+    providerReference?: string | null
+    providerService?: string | null
+    meterToken?: string | null
+    nextReconcileAt?: Date | null
+    reconcileAttempts?: number
+    manualReconciliationRequired?: boolean
+  }) {
+    const db = await this.getDb()
+    await this.ensureElectricityIndexes(db)
+    const client = cachedClient
+    if (!client) throw new Error("Database connection is unavailable")
+    const session = client.startSession()
+    let updated = false
+
+    try {
+      await session.withTransaction(async () => {
+        const transactions = db.collection("transactions")
+        const transaction = await transactions.findOne(
+          { userId: data.userId, reference: data.reference, "metadata.serviceType": "electricity" },
+          { session },
+        )
+        if (!transaction) throw new Error("Electricity transaction not found")
+
+        const terminal = ["completed", "failed", "cancelled"].includes(transaction.status)
+        const setFields: Record<string, unknown> = {
+          updatedAt: new Date(),
+          "metadata.lifecycleStatus": data.lifecycleStatus,
+        }
+        if (data.providerReference) setFields["metadata.electricity.providerReference"] = data.providerReference
+        if (data.providerService) setFields["metadata.electricity.providerService"] = data.providerService
+        if (data.meterToken) setFields["metadata.electricity.meterToken"] = data.meterToken
+        if (data.nextReconcileAt !== undefined) {
+          setFields["metadata.electricity.nextReconcileAt"] = data.nextReconcileAt
+        }
+        if (data.reconcileAttempts !== undefined) {
+          setFields["metadata.electricity.reconcileAttempts"] = data.reconcileAttempts
+        }
+        if (data.manualReconciliationRequired !== undefined) {
+          setFields["metadata.electricity.manualReconciliationRequired"] = data.manualReconciliationRequired
+        }
+
+        if (terminal) {
+          if (
+            transaction.status === "completed" &&
+            ((data.meterToken && !transaction.metadata?.electricity?.meterToken) ||
+              data.nextReconcileAt !== undefined ||
+              data.reconcileAttempts !== undefined)
+          ) {
+            await transactions.updateOne(
+              { _id: transaction._id, userId: data.userId },
+              { $set: setFields },
+              { session },
+            )
+            updated = true
+          }
+          return
+        }
+
+        const transitionUpdate: Document = {
+          $set: {
+            ...setFields,
+            status: data.status,
+          },
+        }
+        if (transaction.status !== data.status) {
+          transitionUpdate.$push = {
+            "metadata.lifecycleHistory": {
+              status: data.lifecycleStatus,
+              at: new Date(),
+            },
+          }
+        }
+        const changed = await transactions.updateOne(
+          {
+            _id: transaction._id,
+            status: { $in: ["initiated", "processing", "pending"] },
+          },
+          transitionUpdate,
+          { session },
+        )
+        if (!changed.modifiedCount) return
+        updated = true
+
+        const notificationTitle = data.status === "completed"
+          ? "Electricity payment successful"
+          : data.status === "pending"
+            ? "Electricity payment pending"
+            : data.status === "cancelled"
+              ? "Electricity payment cancelled"
+              : "Electricity payment failed"
+        const notificationMessage = data.status === "completed"
+          ? `Your ${transaction.metadata?.electricity?.disco || "electricity"} payment was approved.`
+          : data.status === "pending"
+            ? "Your electricity payment is awaiting provider confirmation. Funds remain reserved."
+            : data.status === "cancelled"
+              ? "The electricity provider cancelled your payment and reserved funds were released."
+              : "Your electricity payment failed and reserved funds were released."
+        await db.collection("notifications").updateMany(
+          { userId: data.userId, "metadata.reference": data.reference },
+          {
+            $set: {
+              title: notificationTitle,
+              message: notificationMessage,
+              status: data.status === "completed" ? "success" : data.status === "pending" ? "info" : "error",
+              updatedAt: new Date(),
+            },
+          },
+          { session },
+        )
+
+        if (data.status === "completed") {
+          const reservation = await db.collection("wallet_ledger").updateOne(
+            { operationId: `electricity-reservation:${data.reference}`, status: "reserved" },
+            { $set: { type: "electricity_debit", status: "posted", finalizedAt: new Date() } },
+            { session },
+          )
+          if (!reservation.matchedCount) throw new Error("Electricity wallet reservation is missing")
+        } else if (data.status === "failed" || data.status === "cancelled") {
+          const reservation = await db.collection("wallet_ledger").updateOne(
+            { operationId: `electricity-reservation:${data.reference}`, status: "reserved" },
+            { $set: { status: "released", finalizedAt: new Date() } },
+            { session },
+          )
+          if (!reservation.matchedCount) throw new Error("Electricity wallet reservation is missing")
+          await db.collection("users").updateOne(
+            { _id: new ObjectId(data.userId) },
+            { $inc: { walletBalance: transaction.amount }, $set: { updatedAt: new Date() } },
+            { session },
+          )
+          const wallet = await db.collection("users").findOne(
+            { _id: new ObjectId(data.userId) },
+            { projection: { walletBalance: 1 }, session },
+          )
+          await db.collection("wallet_ledger").insertOne(
+            {
+              userId: data.userId,
+              operationId: `electricity-release:${data.reference}`,
+              transactionReference: data.reference,
+              type: "electricity_release",
+              amount: transaction.amount,
+              balanceAfter: wallet?.walletBalance,
+              createdAt: new Date(),
+            },
+            { session },
+          )
+        }
+      })
+    } finally {
+      await session.endSession()
+    }
+    return updated
+  }
+
+  static async findUserElectricityTransaction(userId: string, reference: string): Promise<any | null> {
+    const db = await this.getDb()
+    const transaction = await db.collection("transactions").findOne({
+      userId,
+      reference,
+      "metadata.serviceType": "electricity",
+    })
+    if (!transaction) return null
+    return { ...transaction, id: transaction._id.toString() }
+  }
+
+  static async getElectricityTransactionsDue(limit = 50) {
+    const db = await this.getDb()
+    const now = new Date()
+    const staleProcessingBefore = new Date(now.getTime() - 2 * 60 * 1000)
+    return db.collection("transactions").find({
+      "metadata.serviceType": "electricity",
+      $or: [
+        {
+          status: "pending",
+          "metadata.electricity.providerReference": { $type: "string" },
+          "metadata.electricity.nextReconcileAt": { $lte: now },
+        },
+        {
+          status: "completed",
+          "metadata.electricity.meterType": "PRE",
+          "metadata.electricity.meterToken": { $exists: false },
+          "metadata.electricity.providerReference": { $type: "string" },
+          "metadata.electricity.nextReconcileAt": { $lte: now },
+        },
+        { status: "processing", updatedAt: { $lte: staleProcessingBefore } },
+      ],
+    }).sort({ "metadata.electricity.nextReconcileAt": 1 }).limit(limit).toArray()
+  }
+
+  static async scheduleElectricityReconciliation(
+    userId: string,
+    reference: string,
+    attempts: number,
+    nextReconcileAt: Date | null,
+  ) {
+    const db = await this.getDb()
+    await db.collection("transactions").updateOne(
+      {
+        userId,
+        reference,
+        "metadata.serviceType": "electricity",
+        status: { $in: ["pending", "completed"] },
+      },
+      {
+        $set: {
+          "metadata.electricity.reconcileAttempts": attempts,
+          "metadata.electricity.nextReconcileAt": nextReconcileAt,
+          updatedAt: new Date(),
+        },
+      },
+    )
   }
 
   // =========================
@@ -330,6 +808,33 @@ export class Database {
     return allReferrals.sort((a: any, b: any) => (b.createdAt?.getTime?.() || 0) - (a.createdAt?.getTime?.() || 0))
   }
 
+  static async getElevateXMatrixChildren(parentId: string): Promise<Array<{
+    id: string
+    fullName: string
+    email?: string
+    createdAt?: Date
+    autoPlacedAt?: Date
+    elevatexActivated: boolean
+  }>> {
+    const db = await this.getDb()
+    const users = await db.collection("users")
+      .find(
+        { $or: [{ matrixParentId: parentId }, { referredBy: parentId }] },
+        { projection: { fullName: 1, email: 1, createdAt: 1, autoPlacedAt: 1, elevatexActivated: 1 } }
+      )
+      .sort({ autoPlacedAt: 1, createdAt: 1 })
+      .toArray()
+
+    return users.map(user => ({
+      id: user._id.toString(),
+      fullName: typeof user.fullName === "string" ? user.fullName : "Unknown User",
+      email: typeof user.email === "string" ? user.email : undefined,
+      createdAt: user.createdAt instanceof Date ? user.createdAt : undefined,
+      autoPlacedAt: user.autoPlacedAt instanceof Date ? user.autoPlacedAt : undefined,
+      elevatexActivated: user.elevatexActivated === true,
+    }))
+  }
+
   // =========================
   // TRANSACTIONS
   // =========================
@@ -385,6 +890,16 @@ export class Database {
       .toArray()
   }
 
+  static async getUserReferralEarnings(userId: string): Promise<number> {
+    const db = await this.getDb()
+    const [result] = await db.collection("transactions").aggregate<{ totalEarnings: number }>([
+      { $match: { userId, type: "referral_bonus", status: "completed" } },
+      { $group: { _id: null, totalEarnings: { $sum: "$amount" } } },
+    ]).toArray()
+
+    return result?.totalEarnings ?? 0
+  }
+
   static async findTransactionByReference(reference: string) {
     const db = await this.getDb()
     const tx = await db.collection("transactions").findOne({ reference })
@@ -396,7 +911,7 @@ export class Database {
     }
   }
 
-  static async findTransactionById(id: string) {
+  static async findTransactionById(id: string): Promise<any | null> {
     const db = await this.getDb()
     const objectId = typeof id === 'string' && id.length === 24 ? new ObjectId(id) : id
     const tx = await db.collection("transactions").findOne({ _id: objectId as any })
@@ -694,7 +1209,7 @@ export class Database {
       { upsert: true, returnDocument: "after" }
     );
 
-    const doc = result || result?.value;
+    const doc = result;
     if (!doc) return { allowed: true, remaining: maxHits - 1 };
 
     const hits = doc.hits as number;

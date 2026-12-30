@@ -7,7 +7,7 @@ interface Referral {
     referrerId: string;
     level: number;
     status: string;
-    createdAt: string;
+    createdAt?: string;
     user?: {
         fullName: string;
         email?: string;
@@ -68,7 +68,9 @@ export function NetworkTree({ data, level = 1, onNodeClick }: NetworkTreeProps) 
                             {/* Hover Tooltip (Simple) - Keeping for desktop */}
                             <div className="hidden md:block absolute bottom-full mb-2 bg-slate-900 border border-white/20 p-2 rounded-lg text-[10px] whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-20 shadow-xl">
                                 <p className="text-[#47f0d1] font-bold">{node.user?.email || "No Email"}</p>
-                                <p className="text-slate-400">Joined: {new Date(node.createdAt).toLocaleDateString()}</p>
+                                <p className="text-slate-400">
+                                    Joined: {node.createdAt ? new Date(node.createdAt).toLocaleDateString() : "Unknown"}
+                                </p>
                             </div>
                         </div>
 

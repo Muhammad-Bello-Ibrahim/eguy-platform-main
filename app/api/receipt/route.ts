@@ -4,13 +4,35 @@ import { Database } from "@/lib/database"
 import nodemailer from "nodemailer"
 import jsPDF from "jspdf"
 
+export const dynamic = "force-dynamic"
+
 // Helper function to extract service info from transaction
 function getServiceInfo(transaction: any) {
+  const electricity = transaction.metadata?.electricity;
   const baseInfo: any = {
     provider: "Unknown",
     type: transaction.type.replace("_", " ").toUpperCase(),
     amount: transaction.amount
   };
+
+  if (
+    transaction.type === "electricity" ||
+    transaction.metadata?.serviceType === "electricity" ||
+    (transaction.metadata?.disco && transaction.metadata?.meterNumber)
+  ) {
+    return {
+      ...baseInfo,
+      type: "ELECTRICITY",
+      provider: electricity?.providerService || electricity?.disco || transaction.metadata?.provider ||
+        transaction.metadata?.subaRes?.service || transaction.metadata?.disco || baseInfo.provider,
+      recipient: electricity?.meterNumber || transaction.metadata?.meterNumber ||
+        transaction.metadata?.recipient || baseInfo.recipient,
+      customerName: electricity?.customerName || transaction.metadata?.customerName || null,
+      meterType: electricity?.meterType || transaction.metadata?.meterType || null,
+      meterToken: electricity?.meterToken || transaction.metadata?.subaRes?.MeterToken || null,
+      providerReference: electricity?.providerReference || null,
+    };
+  }
 
   // Extract provider and recipient info from description or metadata
   if (transaction.description) {
@@ -57,7 +79,12 @@ function getServiceInfo(transaction: any) {
     case "electricity":
       return {
         ...baseInfo,
-        type: "ELECTRICITY"
+        type: "ELECTRICITY",
+        provider: electricity?.providerService || electricity?.disco || transaction.metadata?.provider || baseInfo.provider,
+        recipient: electricity?.meterNumber || transaction.metadata?.recipient || baseInfo.recipient,
+        customerName: electricity?.customerName || null,
+        meterType: electricity?.meterType || null,
+        meterToken: electricity?.meterToken || null,
       };
     case "cable":
       return {
@@ -85,8 +112,7 @@ const createTransporter = () => {
 export async function GET(request: NextRequest) {
   try {
     const session = await getSession()
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const userEmail = (session?.user as any)?.email;
+    const userEmail = (session?.user as { email?: string } | undefined)?.email;
 
     if (!session || !userEmail) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
@@ -132,13 +158,30 @@ export async function GET(request: NextRequest) {
       },
       // Add service and payment info based on transaction type
       service: getServiceInfo(transaction),
+      provider: transaction.metadata?.electricity?.providerService ||
+        (transaction.metadata?.disco && transaction.metadata?.meterNumber
+          ? transaction.metadata?.subaRes?.service || transaction.metadata.disco
+          : null) ||
+        transaction.metadata?.electricity?.disco ||
+        transaction.metadata?.provider ||
+        null,
+      recipient: transaction.metadata?.electricity?.meterNumber ||
+        (transaction.metadata?.disco && transaction.metadata?.meterNumber
+          ? transaction.metadata.meterNumber
+          : null) ||
+        transaction.metadata?.recipient ||
+        null,
+      metadata: transaction.metadata || {},
       payment: {
         method: "Wallet",
         from: "Wallet Balance"
       }
     };
 
-    return NextResponse.json({ receipt: receiptData });
+    return NextResponse.json(
+      { receipt: receiptData },
+      { headers: { "Cache-Control": "private, no-store" } },
+    );
   } catch (error) {
     console.error("Receipt fetch error:", error)
     return NextResponse.json({ error: "Internal server error" }, { status: 500 })
@@ -148,8 +191,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const session = await getSession()
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const userEmail = (session?.user as any)?.email;
+    const userEmail = (session?.user as { email?: string } | undefined)?.email;
 
     if (!session || !userEmail) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
@@ -219,6 +261,10 @@ export async function POST(request: NextRequest) {
                     <td style="padding: 8px 0; color: #1f2937; font-weight: 600;">${transaction.id}</td>
                   </tr>
                   <tr>
+                    <td style="padding: 8px 0; color: #6b7280; font-weight: 500;">Reference:</td>
+                    <td style="padding: 8px 0; color: #1f2937; font-weight: 600;">${transaction.reference || transaction.id}</td>
+                  </tr>
+                  <tr>
                     <td style="padding: 8px 0; color: #6b7280; font-weight: 500;">Amount:</td>
                     <td style="padding: 8px 0; color: #059669; font-weight: 600; font-size: 18px;">₦${transaction.amount.toLocaleString()}</td>
                   </tr>
@@ -226,6 +272,12 @@ export async function POST(request: NextRequest) {
                     <td style="padding: 8px 0; color: #6b7280; font-weight: 500;">Type:</td>
                     <td style="padding: 8px 0; color: #1f2937; font-weight: 600;">${transaction.type.replace("_", " ").toUpperCase()}</td>
                   </tr>
+                  ${transaction.metadata?.serviceType === "electricity" ? `
+                    <tr><td style="padding: 8px 0; color: #6b7280; font-weight: 500;">Provider:</td><td style="padding: 8px 0; color: #1f2937; font-weight: 600;">${transaction.metadata.electricity?.providerService || transaction.metadata.electricity?.disco || transaction.metadata.provider || ""}</td></tr>
+                    <tr><td style="padding: 8px 0; color: #6b7280; font-weight: 500;">Customer:</td><td style="padding: 8px 0; color: #1f2937; font-weight: 600;">${transaction.metadata.electricity?.customerName || "Name unavailable"}</td></tr>
+                    <tr><td style="padding: 8px 0; color: #6b7280; font-weight: 500;">Meter:</td><td style="padding: 8px 0; color: #1f2937; font-weight: 600;">${transaction.metadata.electricity?.meterNumber || ""} (${transaction.metadata.electricity?.meterType || ""})</td></tr>
+                    ${transaction.metadata.electricity?.meterType === "PRE" && transaction.metadata.electricity?.meterToken ? `<tr><td style="padding: 8px 0; color: #6b7280; font-weight: 500;">Electricity Token:</td><td style="padding: 8px 0; color: #1f2937; font-weight: 700; font-family: monospace;">${transaction.metadata.electricity.meterToken}</td></tr>` : ""}
+                  ` : ""}
                   <tr>
                     <td style="padding: 8px 0; color: #6b7280; font-weight: 500;">Status:</td>
                     <td style="padding: 8px 0;">
@@ -282,6 +334,7 @@ export async function POST(request: NextRequest) {
       return new NextResponse(pdfBuffer as any, {
         headers: {
           'Content-Type': 'application/pdf',
+          'Cache-Control': 'private, no-store',
           'Content-Disposition': `attachment; filename=eGuy-Digital-Wallet-receipt-${transactionId}.pdf`
         }
       })
@@ -453,8 +506,22 @@ async function generateReceiptPDF(transactionId: string, user: any, transaction:
     ['Type',           transaction.type.replace(/_/g, ' ').toUpperCase()],
     ['Description',    (transaction.description || '–').substring(0, 42)],
     ...(transaction.reference ? [['Reference', transaction.reference, true] as [string,string,boolean]] : []),
+    ...(transaction.metadata?.serviceType === 'electricity' && serviceInfo.providerReference
+      ? [['Provider Reference', serviceInfo.providerReference, true] as [string, string, boolean]]
+      : []),
+    ...(transaction.metadata?.serviceType === 'electricity' && serviceInfo.customerName
+      ? [['Customer', serviceInfo.customerName] as [string, string]]
+      : []),
+    ...(transaction.metadata?.serviceType === 'electricity' && serviceInfo.meterType
+      ? [['Meter Type', serviceInfo.meterType === 'PRE' ? 'Prepaid' : 'Postpaid'] as [string, string]]
+      : []),
     ...(serviceInfo.recipient   ? [['Recipient',  serviceInfo.recipient, true] as [string,string,boolean]] : []),
     ...(serviceInfo.provider && serviceInfo.provider !== 'Unknown' ? [['Provider', serviceInfo.provider] as [string,string]] : []),
+    ...(transaction.metadata?.serviceType === 'electricity' &&
+      serviceInfo.meterType === 'PRE' &&
+      serviceInfo.meterToken
+      ? [['Electricity Token', serviceInfo.meterToken, true] as [string, string, boolean]]
+      : []),
     ['Payment Method', 'Wallet Balance'],
   ];
 
@@ -613,4 +680,3 @@ function getStatusColor(status: string) {
     default:          return { r: 107, g: 114, b: 128 };
   }
 }
-

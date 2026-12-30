@@ -14,10 +14,6 @@ export async function GET() {
   if (!user) {
     return NextResponse.json({ error: "User not found" }, { status: 404 });
   }
-  // Sum referral_bonus transactions for all levels
-  const transactions = await Database.getUserTransactions(user.id);
-  const earnings = transactions
-    .filter((tx: any) => tx.type === "referral_bonus" && tx.status === "completed")
-    .reduce((sum: number, tx: any) => sum + (tx.amount || 0), 0);
+  const earnings = await Database.getUserReferralEarnings(user.id);
   return NextResponse.json({ earnings });
 }
