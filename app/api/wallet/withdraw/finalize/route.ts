@@ -46,7 +46,7 @@ export async function POST(request: NextRequest) {
             
             if (user && paystackReference) {
                 // Find the transaction by reference
-                const tx = await Database.findTransactionByReference(paystackReference);
+                const tx = await Database.findTransactionByReference(paystackReference) as { status?: string; amount: number } | null;
                 
                 if (tx && tx.status === 'pending') {
                     // Refund wallet
@@ -60,6 +60,16 @@ export async function POST(request: NextRequest) {
                         "pending",
                         "failed"
                     );
+                    await Database.createNotification({
+                        userId: user.id,
+                        type: "transaction",
+                        title: "Withdrawal failed",
+                        message: `Your withdrawal of ₦${refundAmount.toLocaleString()} was not completed. The funds have been returned to your wallet.`,
+                        amount: refundAmount,
+                        status: "error",
+                        actionUrl: "/transactions",
+                        metadata: { reference: paystackReference, transactionType: "withdrawal" },
+                    });
                 }
             }
 
@@ -77,6 +87,19 @@ export async function POST(request: NextRequest) {
                 "success"
             );
             console.log("Transaction status update result:", { reference: paystackReference, success: updateResult });
+            if (updateResult) {
+                const transaction = await Database.findTransactionByReference(paystackReference) as { amount?: number } | null;
+                await Database.createNotification({
+                    userId: currentUser.id,
+                    type: "transaction",
+                    title: "Withdrawal successful",
+                    message: "Your withdrawal has been confirmed and is being processed.",
+                    amount: transaction?.amount,
+                    status: "success",
+                    actionUrl: "/transactions",
+                    metadata: { reference: paystackReference, transactionType: "withdrawal" },
+                });
+            }
         }
 
         return NextResponse.json({ success: true, message: "Transfer verified successfully" });

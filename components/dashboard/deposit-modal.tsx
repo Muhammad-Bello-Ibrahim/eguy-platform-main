@@ -1,6 +1,6 @@
 "use client"
 import type React from "react"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -9,6 +9,8 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Loader2, Copy, CheckCircle2 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
+import { useTransactionPinSetup } from "@/components/auth/transaction-pin-setup-dialog"
+import { useTransactionResultModal } from "@/components/ui/transaction-result-modal"
 
 interface DepositModalProps {
   isOpen: boolean
@@ -23,6 +25,15 @@ export function DepositModal({ isOpen, onClose, onSuccess }: DepositModalProps) 
   const [activeTab, setActiveTab] = useState<"automatic" | "manual">("automatic")
   const [copied, setCopied] = useState(false)
   const { toast } = useToast()
+  const { ensureTransactionPin, transactionPinSetupDialog } = useTransactionPinSetup()
+  const { showFailure, transactionResultModal } = useTransactionResultModal()
+
+  useEffect(() => {
+    if (!isOpen) return
+    ensureTransactionPin().catch((setupError) => {
+      setError(setupError instanceof Error ? setupError.message : "Could not check transaction PIN")
+    })
+  }, [ensureTransactionPin, isOpen])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -55,7 +66,9 @@ export function DepositModal({ isOpen, onClose, onSuccess }: DepositModalProps) 
         throw new Error("Could not get payment link.");
       }
     } catch (err: any) {
-      setError(err.message || "Deposit failed")
+      const description = err.message || "Deposit failed"
+      setError(description)
+      showFailure({ title: "Deposit Could Not Start", description, errorCode: "DEPOSIT_INITIALIZATION_ERROR" })
       setIsLoading(false)
     }
   }
@@ -70,6 +83,7 @@ export function DepositModal({ isOpen, onClose, onSuccess }: DepositModalProps) 
   const quickAmounts = [500, 1000, 2000, 5000];
 
   return (
+    <>
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-[425px] overflow-hidden bg-white dark:bg-[#131321] border border-slate-100 dark:border-white/10 text-slate-900 dark:text-white rounded-3xl p-0">
         {/* Header */}
@@ -215,5 +229,8 @@ export function DepositModal({ isOpen, onClose, onSuccess }: DepositModalProps) 
         </div>
       </DialogContent>
     </Dialog>
+    {transactionPinSetupDialog}
+    {transactionResultModal}
+    </>
   )
 }

@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { verifyTransactionPin } from "@/lib/server-auth"
 import { getSession } from "@/lib/auth";
 import { Database } from "@/lib/database";
+import { PAYOUT_ACCOUNT_NAME_MISMATCH_ERROR, payoutAccountNameMatches } from "@/lib/payout-account";
 
 export async function POST(request: NextRequest) {
   try {
@@ -27,6 +28,10 @@ export async function POST(request: NextRequest) {
     const payoutAccount = (user as any).linkedAccounts?.find((a: any) => a.isPrimary) || (user as any).linkedAccounts?.[0] || (user as any).payoutAccount;
     if (!payoutAccount) {
       return NextResponse.json({ error: "No payout account found. Please link one in your profile." }, { status: 400 });
+    }
+    if (typeof payoutAccount.accountName !== "string" || typeof user.fullName !== "string" ||
+        !payoutAccountNameMatches(payoutAccount.accountName, user.fullName)) {
+      return NextResponse.json({ error: PAYOUT_ACCOUNT_NAME_MISMATCH_ERROR }, { status: 400 });
     }
     if (user.walletBalance < amount) {
       return NextResponse.json({ error: "Insufficient wallet balance" }, { status: 400 });

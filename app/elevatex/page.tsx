@@ -18,6 +18,8 @@ import { ElevateXPageSkeleton } from "@/components/elevatex/skeletons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { KeyRound } from "lucide-react";
+import { useTransactionPinSetup } from "@/components/auth/transaction-pin-setup-dialog";
+import { useTransactionResultModal } from "@/components/ui/transaction-result-modal";
 
 // Format currency
 const formatCurrency = (amount: number) => {
@@ -49,11 +51,15 @@ export default function ElevatexPage() {
 	const [showPinModal, setShowPinModal] = useState(false);
 	const [pin, setPin] = useState("");
 	const [rank, setRank] = useState<string>("Guest");
+	const { ensureTransactionPin, transactionPinSetupDialog } = useTransactionPinSetup();
+	const { showSuccess, showFailure, transactionResultModal } = useTransactionResultModal();
 
 	// ElevateX specific data
 	const [elevatexTransactions, setElevatexTransactions] = useState<any[]>([]);
 	const [transactionsLoading, setTransactionsLoading] = useState(false);
 	const [referralTree, setReferralTree] = useState<any[]>([]); // Dynamic tree data
+	const [networkError, setNetworkError] = useState<string | null>(null);
+	const [networkLoading, setNetworkLoading] = useState(false);
 	// User Details Modal Logic (Moved to Top)
 	const [selectedNode, setSelectedNode] = useState<any>(null);
 
@@ -103,42 +109,53 @@ export default function ElevatexPage() {
 		if (subscribed) {
 			setTransactionsLoading(true);
 			fetch("/api/elevatex/transactions")
-				.then((res) => res.json())
-				.then((data) => {
+				.then(async (res) => {
+					const data = await res.json();
+					if (!res.ok) throw new Error(data.error || "Failed to load ElevateX transactions");
 					setElevatexTransactions(data.transactions || []);
+					const fallbackEarnings = (data.transactions || [])
+						.filter((tx: any) => tx.type === "referral_bonus" && tx.status === "completed")
+						.reduce((sum: number, tx: any) => sum + (tx.amount || 0), 0);
+					setEarnings(typeof data.totalEarnings === "number" ? data.totalEarnings : fallbackEarnings);
 				})
+				.catch((error) => console.error("Failed to load ElevateX transactions", error))
 				.finally(() => setTransactionsLoading(false));
 
 			// Fetch referrals for tree
+			setNetworkLoading(true);
 			fetch("/api/elevatex/referrals")
-				.then((res) => res.json())
-				.then((data) => {
-					setReferralTree(data.referralTree || []);
-				});
+				.then(async (res) => {
+					const data = await res.json();
+					if (!res.ok) throw new Error(data.error || "Failed to load referral network");
+					setReferralTree(Array.isArray(data.referralTree) ? data.referralTree : []);
+					setNetworkError(null);
+				})
+				.catch((error) => {
+					console.error("Failed to load ElevateX network", error);
+					setReferralTree([]);
+					setNetworkError("Unable to load your network right now.");
+				})
+				.finally(() => setNetworkLoading(false));
 		}
 	}, [subscribed]);
 
-	// Calculate dynamic earnings
-	useEffect(() => {
-		if (elevatexTransactions.length > 0) {
-			const totalEarnings = elevatexTransactions
-				.filter((tx: any) => tx.type === 'earning' || tx.type === 'referral_bonus')
-				.reduce((sum: number, tx: any) => sum + (tx.amount || 0), 0);
-			setEarnings(totalEarnings);
-		}
-	}, [elevatexTransactions]);
-
 	const handleActivateElevatex = async () => {
-		if (pin.length !== 4) {
-			toast({ title: "Validation Error", description: "Please enter your 4-digit transaction PIN", variant: "destructive" });
-			return;
-		}
 		setActivating(true);
 		try {
+			const createdPin = await ensureTransactionPin();
+			const transactionPin = createdPin || pin;
+			if (transactionPin.length !== 4) {
+				showFailure({
+					title: "Activation Failed",
+					description: "Please enter your 4-digit transaction PIN.",
+					errorCode: "INVALID_TRANSACTION_PIN",
+				});
+				return;
+			}
 			const res = await fetch("/api/elevatex/activate", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ pin }),
+				body: JSON.stringify({ pin: transactionPin }),
 			});
 			const data = await res.json();
 			if (data.success) {
@@ -147,12 +164,22 @@ export default function ElevatexPage() {
 				await fetchWalletBalance();
 				setShowPinModal(false);
 				setPin("");
-				toast({ title: "Success!", description: "Welcome to ElevateX!" });
+				showSuccess({
+					title: "ElevateX Activated",
+					description: "Welcome to ElevateX! Your account is now active.",
+					amount: 1000,
+					service: "ElevateX activation",
+					onClose: fetchWalletBalance,
+				});
 			} else {
-				toast({ title: "Activation Failed", description: data.error || "Could not activate ElevateX", variant: "destructive" });
+				showFailure({ title: "Activation Failed", description: data.error || "Could not activate ElevateX", errorCode: "ELEVATEX_ACTIVATION_ERROR" });
 			}
 		} catch (error) {
-			toast({ title: "Error", description: "Something went wrong", variant: "destructive" });
+			showFailure({
+				title: "Activation Failed",
+				description: error instanceof Error ? error.message : "Something went wrong",
+				errorCode: "ELEVATEX_ACTIVATION_ERROR",
+			});
 		} finally {
 			setActivating(false);
 		}
@@ -166,6 +193,9 @@ export default function ElevatexPage() {
 
 
 	return (
+		<>
+		{transactionPinSetupDialog}
+		{transactionResultModal}
 		<div className="min-h-screen bg-[#131321] text-slate-100 pb-24 font-sans selection:bg-[#47f0d1] selection:text-[#131321]">
 			{/* Custom Header for ElevateX */}
 			<header className="px-6 pt-14 pb-4 sticky top-0 z-40 bg-[#131321]/80 backdrop-blur-lg flex justify-between items-center border-b border-white/5">
@@ -300,6 +330,15 @@ export default function ElevatexPage() {
 									data={referralTree}
 									onNodeClick={(node) => setSelectedNode(node)}
 								/>
+								{networkError ? (
+									<p className="mt-4 text-center text-xs text-rose-400">{networkError}</p>
+								) : networkLoading ? (
+									<p className="mt-4 text-center text-xs text-slate-500">Loading network...</p>
+								) : referralTree.length === 0 && (
+									<p className="mt-4 text-center text-xs text-slate-500">
+										No activated members are currently placed in your network.
+									</p>
+								)}
 							</div>
 						</div>
 					</section>
@@ -377,7 +416,6 @@ export default function ElevatexPage() {
 				onSuccess={() => {
 					setShowDeposit(false);
 					fetchWalletBalance();
-					toast({ title: "Deposit Successful", description: "Your wallet has been funded." });
 				}}
 			/>
 			<WithdrawModal
@@ -386,7 +424,6 @@ export default function ElevatexPage() {
 				onSuccess={() => {
 					setShowWithdraw(false);
 					fetchWalletBalance();
-					toast({ title: "Withdrawal Successful", description: "Funds have been processed." });
 				}}
 			/>
 
@@ -464,6 +501,7 @@ export default function ElevatexPage() {
 										<InputOTPSlot
 											key={i}
 											index={i}
+											masked
 											className="w-12 h-12 text-xl font-bold border-2 border-white/10 rounded-xl bg-white/5 text-white data-[active=true]:border-[#47f0d1] data-[active=true]:ring-[#47f0d1]/20 transition-all text-center"
 										/>
 									))}
@@ -481,6 +519,6 @@ export default function ElevatexPage() {
 				</DialogContent>
 			</Dialog>
 		</div>
-	);
+		</>
+	)
 }
-

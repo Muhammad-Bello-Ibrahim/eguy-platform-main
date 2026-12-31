@@ -14,7 +14,7 @@ export async function POST(request: NextRequest) {
 
       const { newPin } = await request.json();
 
-      if (!newPin || newPin.length !== 4) {
+      if (typeof newPin !== "string" || !/^\d{4}$/.test(newPin)) {
         return NextResponse.json({ error: "New PIN must be exactly 4 digits" }, { status: 400 });
       }
 

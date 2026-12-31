@@ -7,11 +7,14 @@ import { EditProfileSkeleton } from './skeletons';
 export default function EditProfilePage() {
     const router = useRouter();
     const [name, setName] = useState("");
+    const [avatar, setAvatar] = useState("");
     const [bio, setBio] = useState("");
     const [twitter, setTwitter] = useState("");
     const [linkedin, setLinkedin] = useState("");
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
+    const [uploadingAvatar, setUploadingAvatar] = useState(false);
+    const [avatarError, setAvatarError] = useState("");
 
     React.useEffect(() => {
         fetchProfile();
@@ -23,6 +26,7 @@ export default function EditProfilePage() {
             const data = await res.json();
             if (data.user) {
                 setName(data.user.fullName || "");
+                setAvatar(data.user.avatar || data.user.image || "");
                 setBio(data.user.bio || "");
                 setTwitter(data.user.twitter || "");
                 setLinkedin(data.user.linkedin || "");
@@ -34,6 +38,33 @@ export default function EditProfilePage() {
         }
     };
 
+    const handleAvatarChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+        const file = event.target.files?.[0];
+        event.target.value = "";
+        if (!file) return;
+
+        setAvatarError("");
+        setUploadingAvatar(true);
+        try {
+            const formData = new FormData();
+            formData.append("image", file);
+            const response = await fetch("/api/user/avatar", {
+                method: "POST",
+                body: formData
+            });
+            const data = await response.json();
+            if (!response.ok) {
+                throw new Error(data.error || "Image upload failed");
+            }
+            setAvatar(data.avatar);
+        } catch (error) {
+            console.error("Failed to upload profile image", error);
+            setAvatarError(error instanceof Error ? error.message : "Image upload failed");
+        } finally {
+            setUploadingAvatar(false);
+        }
+    };
+
     const handleSave = async () => {
         setSaving(true);
         try {
@@ -42,6 +73,7 @@ export default function EditProfilePage() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     fullName: name,
+                    avatar: avatar || null,
                     bio,
                     twitter,
                     linkedin
@@ -89,14 +121,25 @@ export default function EditProfilePage() {
                             <img
                                 alt="User Profile"
                                 className="w-full h-full object-cover rounded-full"
-                                src="https://lh3.googleusercontent.com/aida-public/AB6AXuD1lNvmBqO4jMWo7Ys9w31p80UZdiRaQM2s6HbGrogDJFFY8a1_tyIJ_HxDH6Zz8IWpsai2VDa8B4LihjX37vqc7cWDQhgI91qZ2Ishjut552vgP7wexHgqdVvsSKulQcnO7-eeiva80wKhABj_KhVSmr5IOPQ2Smb7n7JFyGrzsBITWiWSSV4U1QU9wIONZWaWYJT9Vii8Cd_gSOa-sn1ccd29hLL5zSj5qkXX1pBWHRpG5uQtVWuwmhUNJSq1Kw-_I7iLPC1u-RI"
+                                src={avatar || "https://lh3.googleusercontent.com/aida-public/AB6AXuD1lNvmBqO4jMWo7Ys9w31p80UZdiRaQM2s6HbGrogDJFFY8a1_tyIJ_HxDH6Zz8IWpsai2VDa8B4LihjX37vqc7cWDQhgI91qZ2Ishjut552vgP7wexHgqdVvsSKulQcnO7-eeiva80wKhABj_KhVSmr5IOPQ2Smb7n7JFyGrzsBITWiWSSV4U1QU9wIONZWaWYJT9Vii8Cd_gSOa-sn1ccd29hLL5zSj5qkXX1pBWHRpG5uQtVWuwmhUNJSq1Kw-_I7iLPC1u-RI"}
                             />
                         </div>
-                        <button className="absolute bottom-1 right-1 bg-primary text-white dark:text-background-dark w-10 h-10 rounded-full flex items-center justify-center border-4 border-white dark:border-surface-dark shadow-lg">
-                            <span className="material-icons-round text-xl">edit</span>
-                        </button>
+                        <label className={`absolute bottom-1 right-1 bg-primary text-white dark:text-background-dark w-10 h-10 rounded-full flex items-center justify-center border-4 border-white dark:border-surface-dark shadow-lg cursor-pointer ${uploadingAvatar ? "opacity-60 cursor-wait" : ""}`}>
+                            <span className="material-icons-round text-xl">{uploadingAvatar ? "hourglass_top" : "edit"}</span>
+                            <input
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp,image/gif"
+                                className="sr-only"
+                                onChange={handleAvatarChange}
+                                disabled={uploadingAvatar}
+                                aria-label="Upload profile photo"
+                            />
+                        </label>
                     </div>
-                    <p className="mt-4 text-xs font-bold text-primary uppercase tracking-widest">Change Photo</p>
+                    <p className="mt-4 text-xs font-bold text-primary uppercase tracking-widest">
+                        {uploadingAvatar ? "Uploading Photo..." : "Change Photo"}
+                    </p>
+                    {avatarError && <p role="alert" className="mt-2 text-sm text-red-600">{avatarError}</p>}
                 </div>
 
                 {/* Form Fields */}
@@ -162,7 +205,7 @@ export default function EditProfilePage() {
                 <div className="pt-8">
                     <button
                         onClick={handleSave}
-                        disabled={saving || loading}
+                        disabled={saving || loading || uploadingAvatar}
                         className="w-full bg-primary text-slate-100 dark:text-background-dark font-extrabold py-5 rounded-2xl shadow-lg shadow-primary/20 hover:scale-[1.02] active:scale-[0.98] transition-all tracking-widest text-sm uppercase disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                         {saving ? "SAVING..." : "SAVE CHANGES"}

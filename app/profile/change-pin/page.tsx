@@ -86,10 +86,10 @@ export default function ChangePinPage() {
                                 onChange={setNewPin}
                             >
                                 <InputOTPGroup className="gap-3">
-                                    <InputOTPSlot index={0} className="w-14 h-14 text-2xl font-bold rounded-xl border-slate-200 dark:border-white/10 dark:bg-slate-900/60" />
-                                    <InputOTPSlot index={1} className="w-14 h-14 text-2xl font-bold rounded-xl border-slate-200 dark:border-white/10 dark:bg-slate-900/60" />
-                                    <InputOTPSlot index={2} className="w-14 h-14 text-2xl font-bold rounded-xl border-slate-200 dark:border-white/10 dark:bg-slate-900/60" />
-                                    <InputOTPSlot index={3} className="w-14 h-14 text-2xl font-bold rounded-xl border-slate-200 dark:border-white/10 dark:bg-slate-900/60" />
+                                    <InputOTPSlot index={0} masked className="w-14 h-14 text-2xl font-bold rounded-xl border-slate-200 dark:border-white/10 dark:bg-slate-900/60" />
+                                    <InputOTPSlot index={1} masked className="w-14 h-14 text-2xl font-bold rounded-xl border-slate-200 dark:border-white/10 dark:bg-slate-900/60" />
+                                    <InputOTPSlot index={2} masked className="w-14 h-14 text-2xl font-bold rounded-xl border-slate-200 dark:border-white/10 dark:bg-slate-900/60" />
+                                    <InputOTPSlot index={3} masked className="w-14 h-14 text-2xl font-bold rounded-xl border-slate-200 dark:border-white/10 dark:bg-slate-900/60" />
                                 </InputOTPGroup>
                             </InputOTP>
                         </div>
@@ -102,10 +102,10 @@ export default function ChangePinPage() {
                                 onChange={setConfirmPin}
                             >
                                 <InputOTPGroup className="gap-3">
-                                    <InputOTPSlot index={0} className="w-14 h-14 text-2xl font-bold rounded-xl border-slate-200 dark:border-white/10 dark:bg-slate-900/60" />
-                                    <InputOTPSlot index={1} className="w-14 h-14 text-2xl font-bold rounded-xl border-slate-200 dark:border-white/10 dark:bg-slate-900/60" />
-                                    <InputOTPSlot index={2} className="w-14 h-14 text-2xl font-bold rounded-xl border-slate-200 dark:border-white/10 dark:bg-slate-900/60" />
-                                    <InputOTPSlot index={3} className="w-14 h-14 text-2xl font-bold rounded-xl border-slate-200 dark:border-white/10 dark:bg-slate-900/60" />
+                                    <InputOTPSlot index={0} masked className="w-14 h-14 text-2xl font-bold rounded-xl border-slate-200 dark:border-white/10 dark:bg-slate-900/60" />
+                                    <InputOTPSlot index={1} masked className="w-14 h-14 text-2xl font-bold rounded-xl border-slate-200 dark:border-white/10 dark:bg-slate-900/60" />
+                                    <InputOTPSlot index={2} masked className="w-14 h-14 text-2xl font-bold rounded-xl border-slate-200 dark:border-white/10 dark:bg-slate-900/60" />
+                                    <InputOTPSlot index={3} masked className="w-14 h-14 text-2xl font-bold rounded-xl border-slate-200 dark:border-white/10 dark:bg-slate-900/60" />
                                 </InputOTPGroup>
                             </InputOTP>
                         </div>

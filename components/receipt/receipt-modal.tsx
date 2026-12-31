@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -23,6 +23,7 @@ import {
   Users
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { ElectricityReceipt } from "@/components/receipt/electricity-receipt";
 
 interface Transaction {
   id: string;
@@ -47,8 +48,83 @@ interface ReceiptModalProps {
 export function ReceiptModal({ transaction, isOpen, onClose }: ReceiptModalProps) {
   const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
   const [isSendingEmail, setIsSendingEmail] = useState(false);
+  const [persistedTransaction, setPersistedTransaction] = useState<Transaction | null>(null);
+  const [receiptLoadError, setReceiptLoadError] = useState("");
 
-  if (!transaction || !isOpen) return null;
+  useEffect(() => {
+    if (!isOpen || !transaction) {
+      setPersistedTransaction(null);
+      setReceiptLoadError("");
+      return;
+    }
+
+    let active = true;
+    setPersistedTransaction(transaction);
+    setReceiptLoadError("");
+    fetch(`/api/receipt?transactionId=${encodeURIComponent(transaction.id)}`)
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Could not refresh receipt details");
+        return data.receipt;
+      })
+      .then(async (receipt) => {
+        if (!active || !receipt) return;
+        const mergedTransaction = (current: Transaction | null) => current ? {
+          ...current,
+          ...receipt,
+          provider: receipt.provider || current.provider,
+          recipient: receipt.recipient || current.recipient,
+          metadata: receipt.metadata || current.metadata,
+        } : current;
+        setPersistedTransaction(mergedTransaction);
+
+        const electricityDetails = receipt.metadata?.electricity;
+        const shouldRefreshStatus = receipt.metadata?.serviceType === "electricity" &&
+          (receipt.status === "pending" ||
+            (receipt.status === "completed" &&
+              electricityDetails?.meterType === "PRE" &&
+              !electricityDetails?.meterToken));
+        if (shouldRefreshStatus && receipt.reference) {
+          const statusResponse = await fetch(
+            `/api/payments/electricity/status?reference=${encodeURIComponent(receipt.reference)}`,
+          );
+          const statusData = await statusResponse.json();
+          if (!statusResponse.ok) throw new Error(statusData.error || "Could not refresh electricity payment status");
+          if (active) {
+            setPersistedTransaction((current) => current ? {
+              ...current,
+              status: statusData.status || current.status,
+              metadata: {
+                ...current.metadata,
+                lifecycleStatus: statusData.lifecycleStatus || current.metadata?.lifecycleStatus,
+                electricity: {
+                  ...current.metadata?.electricity,
+                  providerReference: statusData.providerReference || current.metadata?.electricity?.providerReference,
+                  providerService: statusData.providerName || current.metadata?.electricity?.providerService,
+                  meterToken: statusData.meterToken || current.metadata?.electricity?.meterToken,
+                  reconciliationMessage: statusData.message,
+                },
+              },
+            } : current);
+          }
+        }
+      })
+      .catch((error) => {
+        if (active) {
+          setReceiptLoadError(error instanceof Error ? error.message : "Could not refresh receipt details");
+        }
+      });
+
+    return () => { active = false; };
+  }, [isOpen, transaction]);
+
+  const currentTransaction = persistedTransaction || transaction;
+  if (!currentTransaction || !isOpen) return null;
+
+  const electricity = currentTransaction.metadata?.electricity || currentTransaction.metadata || {};
+  const isElectricity = currentTransaction.type === "electricity" ||
+    currentTransaction.metadata?.serviceType === "electricity" ||
+    (!!currentTransaction.metadata?.disco && !!currentTransaction.metadata?.meterNumber);
 
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat("en-NG", {
@@ -95,8 +171,9 @@ export function ReceiptModal({ transaction, isOpen, onClose }: ReceiptModalProps
   };
 
   const getStatusBadge = (status: string) => {
-    switch (status) {
+    switch (status.toLowerCase()) {
       case "completed":
+      case "approved":
         return (
           <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-green-500/10 text-green-500 text-xs font-bold border border-green-500/20">
             <CheckCircle className="w-3.5 h-3.5" />
@@ -104,6 +181,8 @@ export function ReceiptModal({ transaction, isOpen, onClose }: ReceiptModalProps
           </div>
         );
       case "pending":
+      case "processing":
+      case "initiated":
         return (
           <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-yellow-500/10 text-yellow-500 text-xs font-bold border border-yellow-500/20">
             <Clock className="w-3.5 h-3.5" />
@@ -136,7 +215,7 @@ export function ReceiptModal({ transaction, isOpen, onClose }: ReceiptModalProps
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          transactionId: transaction.id,
+          transactionId: currentTransaction.id,
           action: "generate"
         }),
       });
@@ -150,7 +229,7 @@ export function ReceiptModal({ transaction, isOpen, onClose }: ReceiptModalProps
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `eGuy-Receipt-${transaction.id}.pdf`;
+      a.download = `eGuy-Receipt-${currentTransaction.id}.pdf`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -171,7 +250,7 @@ export function ReceiptModal({ transaction, isOpen, onClose }: ReceiptModalProps
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          transactionId: transaction.id,
+          transactionId: currentTransaction.id,
           action: "email"
         }),
       });
@@ -223,13 +302,13 @@ export function ReceiptModal({ transaction, isOpen, onClose }: ReceiptModalProps
             <p className="text-slate-400 text-sm font-medium">Total Amount</p>
             <h1 className={cn(
               "text-3xl font-extrabold tracking-tight",
-              transaction.type === 'deposit' || transaction.type === 'referral_bonus' ? "text-green-500" : "text-white"
+              currentTransaction.type === 'deposit' || currentTransaction.type === 'referral_bonus' ? "text-green-500" : "text-white"
             )}>
-              {transaction.type === 'deposit' || transaction.type === 'referral_bonus' ? '+' : '-'}
-              {formatCurrency(transaction.amount)}
+              {currentTransaction.type === 'deposit' || currentTransaction.type === 'referral_bonus' ? '+' : '-'}
+              {formatCurrency(currentTransaction.amount)}
             </h1>
             <div className="flex justify-center pt-1">
-              {getStatusBadge(transaction.status)}
+              {getStatusBadge(currentTransaction.status)}
             </div>
           </div>
 
@@ -237,62 +316,62 @@ export function ReceiptModal({ transaction, isOpen, onClose }: ReceiptModalProps
           <div className="space-y-4">
             <div className="flex items-center justify-between text-sm">
               <span className="text-slate-400">Transaction Type</span>
-              <span className="text-white font-semibold capitalize">{transaction.type.replace(/_/g, " ")}</span>
+              <span className="text-white font-semibold capitalize">{isElectricity ? "Electricity payment" : currentTransaction.type.replace(/_/g, " ")}</span>
             </div>
 
             <div className="flex items-center justify-between text-sm">
               <span className="text-slate-400">Date & Time</span>
-              <span className="text-white font-medium">{formatDate(transaction.createdAt)}</span>
+              <span className="text-white font-medium">{formatDate(currentTransaction.createdAt)}</span>
             </div>
 
             <div className="flex items-center justify-between text-sm">
               <span className="text-slate-400">Reference</span>
               <span className="text-white font-mono text-xs bg-slate-800/50 px-2 py-1 rounded select-all">
-                {transaction.reference || (transaction.id ? transaction.id.slice(0, 18) + '...' : 'N/A')}
+                {currentTransaction.reference || (currentTransaction.id ? currentTransaction.id.slice(0, 18) + '...' : 'N/A')}
               </span>
             </div>
 
-            {transaction.description && !(transaction.type === 'withdrawal' && transaction.metadata?.payoutAccount) && (
+            {currentTransaction.description && !(currentTransaction.type === 'withdrawal' && currentTransaction.metadata?.payoutAccount) && (
               <div className="flex items-center justify-between text-sm">
                 <span className="text-slate-400">Description</span>
-                <span className="text-white font-medium text-right max-w-[60%] truncate">{transaction.description}</span>
+                <span className="text-white font-medium text-right max-w-[60%] truncate">{currentTransaction.description}</span>
               </div>
             )}
             
             {/* Withdrawal Specific Details */}
-            {transaction.type === 'withdrawal' && transaction.metadata?.payoutAccount && (
+            {currentTransaction.type === 'withdrawal' && currentTransaction.metadata?.payoutAccount && (
               <>
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-slate-400">Bank Name</span>
-                  <span className="text-white font-medium text-right">{transaction.metadata.payoutAccount.bank || transaction.metadata.payoutAccount.bankCode}</span>
+                  <span className="text-white font-medium text-right">{currentTransaction.metadata.payoutAccount.bank || currentTransaction.metadata.payoutAccount.bankCode}</span>
                 </div>
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-slate-400">Account Number</span>
-                  <span className="text-white font-medium text-right">{transaction.metadata.payoutAccount.accountNumber}</span>
+                  <span className="text-white font-medium text-right">{currentTransaction.metadata.payoutAccount.accountNumber}</span>
                 </div>
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-slate-400">Account Holder</span>
-                  <span className="text-white font-medium text-right truncate max-w-[60%]">{transaction.metadata.payoutAccount.accountName}</span>
+                  <span className="text-white font-medium text-right truncate max-w-[60%]">{currentTransaction.metadata.payoutAccount.accountName}</span>
                 </div>
               </>
             )}
 
             {/* Generic Provider/Recipient if not withdrawal */}
-            {transaction.type !== 'withdrawal' && transaction.provider && (
+            {!isElectricity && currentTransaction.type !== 'withdrawal' && currentTransaction.provider && (
               <div className="flex items-center justify-between text-sm">
                 <span className="text-slate-400">Provider</span>
-                <span className="text-white font-medium text-right">{transaction.provider}</span>
+                <span className="text-white font-medium text-right">{currentTransaction.provider}</span>
               </div>
             )}
-            {transaction.type !== 'withdrawal' && transaction.recipient && (
+            {!isElectricity && currentTransaction.type !== 'withdrawal' && currentTransaction.recipient && (
               <div className="flex items-center justify-between text-sm">
                 <span className="text-slate-400">Recipient</span>
-                <span className="text-white font-medium text-right max-w-[60%] truncate">{transaction.recipient}</span>
+                <span className="text-white font-medium text-right max-w-[60%] truncate">{currentTransaction.recipient}</span>
               </div>
             )}
             
             {/* Any other flat metadata */}
-            {transaction.metadata && Object.entries(transaction.metadata)
+            {!isElectricity && currentTransaction.metadata && Object.entries(currentTransaction.metadata)
               .filter(([key, value]) => key !== 'payoutAccount' && key !== 'paystackTransfer' && typeof value === 'string')
               .map(([key, value]) => (
                 <div key={key} className="flex items-center justify-between text-sm">
@@ -302,6 +381,32 @@ export function ReceiptModal({ transaction, isOpen, onClose }: ReceiptModalProps
               ))
             }
           </div>
+
+          {receiptLoadError && (
+            <p className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-xs text-amber-200" role="status">
+              {receiptLoadError}. Showing the transaction details available in history.
+            </p>
+          )}
+
+          {isElectricity && (
+            <ElectricityReceipt
+              transaction={{
+                disco: electricity.disco || currentTransaction.provider || "Electricity",
+                providerName: electricity.providerService || currentTransaction.provider || null,
+                customerName: electricity.customerName || currentTransaction.metadata?.customerInfo || null,
+                meterNumber: electricity.meterNumber || currentTransaction.recipient || "",
+                meterType: ["POST", "POSTPAID"].includes(String(electricity.meterType).toUpperCase()) ? "POST" : "PRE",
+                amount: currentTransaction.amount,
+                meterToken: electricity.meterToken || currentTransaction.metadata?.subaRes?.MeterToken || null,
+                reference: currentTransaction.reference || currentTransaction.id,
+                providerReference: electricity.providerReference || null,
+                createdAt: currentTransaction.createdAt,
+                status: currentTransaction.status,
+                message: electricity.meterToken ? undefined : electricity.reconciliationMessage ||
+                  "Payment approved. The provider has not returned the token yet; retrieval may still be pending.",
+              }}
+            />
+          )}
 
           {/* Actions */}
           <div className="grid grid-cols-2 gap-3 pt-2">

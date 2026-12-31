@@ -31,7 +31,7 @@ export async function POST(request: NextRequest) {
   let matrixParentId: string | undefined
   if (user.referredBy) {
     const referrer = await Database.findUserById(user.referredBy)
-    if (referrer?.directReferralsCount! < 5 && !referrer.level5EarningsCompleted) {
+    if (referrer && (referrer.directReferralsCount ?? 0) < 5 && !referrer.level5EarningsCompleted) {
       matrixParentId = referrer.id
     } else {
       const eligible = await Database.findEligibleMatrixParent()
@@ -67,13 +67,10 @@ export async function POST(request: NextRequest) {
 
   // Update parent's direct count
   if (matrixParentId) await Database.incrementDirectCount(matrixParentId)
-
   // Multi-level bonuses and referral records
-  let currentUser = user
+  let parentId = matrixParentId
   const bonusLevels = [200, 150, 100, 50, 50]
-
   for (let level = 1; level <= 5; level++) {
-    const parentId = currentUser.matrixParentId
     if (!parentId) break
 
     const parent = await Database.findUserById(parentId)
@@ -100,7 +97,7 @@ export async function POST(request: NextRequest) {
       metadata: { referredUserId: user.id, level },
     })
 
-    currentUser = parent
+    parentId = parent.matrixParentId
   }
 
   return NextResponse.json({ success: true, referralCode })

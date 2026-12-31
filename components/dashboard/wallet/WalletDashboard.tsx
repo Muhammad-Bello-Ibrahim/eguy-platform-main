@@ -8,8 +8,7 @@ import { DashboardHeader } from "@/components/dashboard/redesign/DashboardHeader
 import { DepositModal } from "@/components/dashboard/deposit-modal";
 import { WithdrawModal } from "@/components/dashboard/withdraw-modal";
 import { BillsModal } from "@/components/payments/bills-modal";
-import { useToast } from "@/hooks/use-toast";
-import { useRouter } from "next/navigation";
+import { useTransactionResultModal } from "@/components/ui/transaction-result-modal";
 
 // Interface for Transaction matches typical usage
 interface Transaction {
@@ -24,8 +23,7 @@ interface Transaction {
 }
 
 export function WalletDashboard() {
-    const router = useRouter();
-    const { toast } = useToast();
+    const { showSuccess, showFailure, transactionResultModal } = useTransactionResultModal();
 
     // Data State
     const [user, setUser] = useState<any>(null);
@@ -109,30 +107,41 @@ export function WalletDashboard() {
                         const result = await verifyRes.json();
 
                         if (!result.error) {
-                            toast({
+                            showSuccess({
                                 title: "Deposit Successful",
-                                description: `Your wallet has been credited with ₦${result.amount?.toLocaleString() || '...'}`,
-                                duration: 5000,
+                                description: "Your wallet has been credited.",
+                                amount: result.amount,
+                                service: "Wallet deposit",
+                                transactionId: reference,
                             });
                             handleRefresh();
                         } else {
                             if (result.message !== "Already credited") {
-                                toast({
-                                    title: "Verification Failed",
-                                    description: result.error,
-                                    variant: "destructive",
-                                });
+                                showFailure({ title: "Deposit Failed", description: result.error, errorCode: "DEPOSIT_VERIFICATION_ERROR" });
                             } else {
+                                showSuccess({
+                                    title: "Deposit Already Completed",
+                                    description: "This deposit was already credited to your wallet.",
+                                    amount: result.amount,
+                                    service: "Wallet deposit",
+                                    transactionId: reference,
+                                });
                                 handleRefresh();
                             }
                         }
+                    } else {
+                        showFailure({
+                            title: "Deposit Verification Failed",
+                            description: "Could not identify your account to verify this deposit.",
+                            errorCode: "DEPOSIT_VERIFICATION_ERROR",
+                        });
                     }
                 } catch (error) {
                     console.error("Verification error:", error);
-                    toast({
-                        title: "Verification Error",
+                    showFailure({
+                        title: "Deposit Verification Failed",
                         description: "Could not verify transaction status. Please check your wallet.",
-                        variant: "destructive",
+                        errorCode: "DEPOSIT_VERIFICATION_ERROR",
                     });
                 } finally {
                     const url = new URL(window.location.href);
@@ -145,7 +154,7 @@ export function WalletDashboard() {
 
             verifyTransaction();
         }
-    }, []);
+    }, [showFailure, showSuccess]);
 
     // Derived Data
     const pendingBalance = transactions
@@ -204,6 +213,7 @@ export function WalletDashboard() {
                 onClose={() => setIsBillsModalOpen(false)}
                 onSuccess={handleRefresh}
             />
+            {transactionResultModal}
         </div>
     );
 }

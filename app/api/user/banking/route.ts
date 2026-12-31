@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { Database } from "@/lib/database";
+import { PAYOUT_ACCOUNT_NAME_MISMATCH_ERROR, payoutAccountNameMatches } from "@/lib/payout-account";
 
 export async function GET(request: NextRequest) {
     const session = await getSession();
@@ -35,8 +36,16 @@ export async function POST(request: NextRequest) {
             return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
         }
 
-        // Check if account already exists
         const dbUser = await Database.findUserById(user.id);
+        if (!dbUser) {
+            return NextResponse.json({ error: "User not found" }, { status: 404 });
+        }
+        if (typeof accountName !== "string" || typeof dbUser.fullName !== "string" ||
+            !payoutAccountNameMatches(accountName, dbUser.fullName)) {
+            return NextResponse.json({ error: PAYOUT_ACCOUNT_NAME_MISMATCH_ERROR }, { status: 400 });
+        }
+
+        // Check if account already exists
         const existing = dbUser?.linkedAccounts?.find((a: any) => a.accountNumber === accountNumber && a.bank === bank);
         if (existing) {
             return NextResponse.json({ error: "Account already linked" }, { status: 409 });

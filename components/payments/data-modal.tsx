@@ -16,6 +16,7 @@ import { ErrorModal } from "@/components/ui/error-modal"
 import { cn } from "@/lib/utils"
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp"
 import { KeyRound } from "lucide-react"
+import { useTransactionPinSetup } from "@/components/auth/transaction-pin-setup-dialog"
 
 interface DataModalProps {
   isOpen: boolean
@@ -61,6 +62,18 @@ export function DataModal({ isOpen, onClose, onSuccess }: DataModalProps) {
   const [errorModalOpen, setErrorModalOpen] = useState(false)
   const [transactionData, setTransactionData] = useState<any>(null)
   const { toast } = useToast()
+  const { ensureTransactionPin, transactionPinSetupDialog } = useTransactionPinSetup()
+
+  useEffect(() => {
+    if (!isOpen) return
+    ensureTransactionPin()
+      .then((createdPin) => {
+        if (createdPin) setPin(createdPin)
+      })
+      .catch((setupError) => {
+        setError(setupError instanceof Error ? setupError.message : "Could not check transaction PIN")
+      })
+  }, [ensureTransactionPin, isOpen])
 
   useEffect(() => {
     async function fetchBundles() {
@@ -220,6 +233,7 @@ export function DataModal({ isOpen, onClose, onSuccess }: DataModalProps) {
 
   return (
     <>
+      {transactionPinSetupDialog}
       <Dialog open={isOpen} onOpenChange={onClose}>
         <DialogContent className="sm:max-w-[440px] overflow-hidden bg-white/95 dark:bg-[#131321]/95 backdrop-blur-xl border border-slate-100 dark:border-white/10 text-slate-900 dark:text-white rounded-[2.5rem] p-6 shadow-2xl transition-all duration-300">
           
@@ -384,6 +398,7 @@ export function DataModal({ isOpen, onClose, onSuccess }: DataModalProps) {
                             <InputOTPSlot
                               key={i}
                               index={i}
+                              masked
                               className="w-11 h-14 text-xl font-black border-2 border-slate-100 dark:border-white/10 rounded-2xl bg-slate-50 dark:bg-zinc-800/40 text-slate-900 dark:text-white data-[active=true]:border-[#47f0d1] data-[active=true]:ring-[#47f0d1]/20 data-[active=true]:bg-white dark:data-[active=true]:bg-[#18182d] transition-all text-center"
                             />
                           ))}

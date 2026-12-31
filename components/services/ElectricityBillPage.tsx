@@ -4,17 +4,17 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2, CheckCircle, AlertCircle, Zap } from 'lucide-react';
 import { ElectricitySkeleton } from './skeletons';
+import { useElectricityVerification } from '@/hooks/use-electricity-verification';
 
 const ElectricityBillPage = () => {
     const router = useRouter();
     const [disco, setDisco] = useState("");
-    const [meterType, setMeterType] = useState('PRE'); // PRE or POST
+    const [meterType, setMeterType] = useState<'PRE' | 'POST'>('PRE');
     const [meterNumber, setMeterNumber] = useState("");
     const [amount, setAmount] = useState("");
 
-    const [isValidating, setIsValidating] = useState(false);
-    const [customerName, setCustomerName] = useState<string | null>(null);
-    const [validationError, setValidationError] = useState<string | null>(null);
+    const meterVerification = useElectricityVerification(disco, meterNumber, meterType);
+    const [detailsConfirmed, setDetailsConfirmed] = useState(false);
     const [processing, setProcessing] = useState(false);
     const [loading, setLoading] = useState(true);
 
@@ -41,50 +41,13 @@ const ElectricityBillPage = () => {
         { id: 'YEDC', name: 'Yola Electric (YEDC)' },
     ];
 
-    const handleMeterBlur = async () => {
-        if (!disco || !meterNumber || meterNumber.length < 8) return;
-
-        setIsValidating(true);
-        setCustomerName(null);
-        setValidationError(null);
-
-        try {
-            const res = await fetch('/api/services/electricity/verify', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    disco,
-                    meterNumber,
-                    meterType
-                })
-            });
-
-            const data = await res.json();
-
-            if (!res.ok || data.error) {
-                setValidationError(data.error || "Invalid Meter Number");
-            } else {
-                setCustomerName(data.customerName || "Verified Customer");
-            }
-        } catch (error) {
-            setValidationError("Validation failed. Please check internet connection.");
-        } finally {
-            setIsValidating(false);
-        }
-    };
-
     const handleDiscoChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
         setDisco(e.target.value);
-        setCustomerName(null);
-        setValidationError(null);
-        // Re-validate if meter is already entered
-        if (meterNumber.length >= 8) {
-            // Triggered automatically by user action flow usually, but we clear valid state to force re-check
-        }
+        setDetailsConfirmed(false);
     };
 
     const handleSubmit = () => {
-        if (!meterNumber || !disco || !amount || !customerName) return;
+        if (!meterNumber || !disco || !amount || !meterVerification.isVerified || !detailsConfirmed) return;
         setProcessing(true);
 
         const queryParams = new URLSearchParams({
@@ -93,7 +56,7 @@ const ElectricityBillPage = () => {
             recipient: meterNumber,
             amount: amount,
             meterType: meterType,
-            customerName: customerName || ''
+            verificationId: meterVerification.verification!.id
         });
 
         router.push(`/payment/confirmation?${queryParams.toString()}`);
@@ -137,13 +100,13 @@ const ElectricityBillPage = () => {
                         {/* Meter Type */}
                         <div className="bg-slate-800/30 p-1 rounded-lg flex border border-white/5">
                             <button
-                                onClick={() => { setMeterType('PRE'); setCustomerName(null); }}
+                                onClick={() => { setMeterType('PRE'); setDetailsConfirmed(false); }}
                                 className={`flex-1 py-3 text-sm font-bold rounded-md transition-all ${meterType === 'PRE' ? 'bg-primary text-background-dark shadow-md' : 'text-slate-400 hover:text-white'}`}
                             >
                                 PREPAID
                             </button>
                             <button
-                                onClick={() => { setMeterType('POST'); setCustomerName(null); }}
+                                onClick={() => { setMeterType('POST'); setDetailsConfirmed(false); }}
                                 className={`flex-1 py-3 text-sm font-bold rounded-md transition-all ${meterType === 'POST' ? 'bg-primary text-background-dark shadow-md' : 'text-slate-400 hover:text-white'}`}
                             >
                                 POSTPAID
@@ -157,34 +120,61 @@ const ElectricityBillPage = () => {
                             </label>
                             <div className="relative group">
                                 <input
-                                    className={`w-full bg-slate-800/50 border rounded-lg py-4 px-5 text-white placeholder:text-slate-600 focus:ring-primary focus:border-primary transition-all pr-12 ${validationError ? 'border-red-500' : 'border-white/10'}`}
+                                    className={`w-full bg-slate-800/50 border rounded-lg py-4 px-5 text-white placeholder:text-slate-600 focus:ring-primary focus:border-primary transition-all pr-12 ${meterVerification.error ? 'border-red-500' : 'border-white/10'}`}
                                     placeholder="Enter meter number"
                                     type="text"
                                     value={meterNumber}
-                                    onChange={(e) => setMeterNumber(e.target.value)}
-                                    onBlur={handleMeterBlur}
+                                    onChange={(e) => { setMeterNumber(e.target.value); setDetailsConfirmed(false); }}
+                                    onBlur={() => { void meterVerification.verify(); }}
                                 />
                                 <div className="absolute right-4 top-1/2 -translate-y-1/2">
-                                    {isValidating ? (
+                                    {meterVerification.isVerifying ? (
                                         <Loader2 className="animate-spin text-primary" size={20} />
-                                    ) : customerName ? (
+                                    ) : meterVerification.isVerified ? (
                                         <CheckCircle className="text-green-500" size={20} />
-                                    ) : validationError ? (
+                                    ) : meterVerification.error ? (
                                         <AlertCircle className="text-red-500" size={20} />
                                     ) : null}
                                 </div>
                             </div>
 
                             {/* Validation Response */}
-                            {customerName && (
-                                <div className="flex items-center gap-2 px-1 text-sm animate-in fade-in slide-in-from-top-1">
-                                    <span className="text-slate-400">Customer:</span>
-                                    <span className="text-green-400 font-bold truncate">{customerName}</span>
+                            {meterVerification.isVerified && (
+                                <div className="rounded-lg border border-green-500/20 bg-green-500/5 p-3 animate-in fade-in slide-in-from-top-1">
+                                    {meterVerification.verification?.customerName ? (
+                                        <>
+                                            <p className="text-xs uppercase tracking-wide text-slate-400">Registered customer</p>
+                                            <p className="mt-1 text-base font-bold text-green-400">
+                                                {meterVerification.verification.customerName}
+                                            </p>
+                                        </>
+                                    ) : (
+                                        <p className="text-sm font-medium text-amber-300">
+                                            Meter verified, but the registered customer name could not be retrieved.
+                                        </p>
+                                    )}
+                                    <label className="mt-3 flex items-start gap-2 text-sm text-slate-300">
+                                        <input
+                                            type="checkbox"
+                                            checked={detailsConfirmed}
+                                            onChange={(event) => setDetailsConfirmed(event.target.checked)}
+                                            className="mt-1 accent-primary"
+                                        />
+                                        <span>I confirm the provider, meter number, and meter type are correct.</span>
+                                    </label>
                                 </div>
                             )}
-                            {validationError && (
+                            {meterVerification.error && (
                                 <div className="flex items-center gap-2 px-1 text-sm animate-in fade-in slide-in-from-top-1">
-                                    <span className="text-red-400">{validationError}</span>
+                                    <span className="text-red-400">{meterVerification.error}</span>
+                                    <button
+                                        type="button"
+                                        onClick={() => { void meterVerification.verify(); }}
+                                        disabled={meterVerification.isVerifying || !disco || meterNumber.trim().length < 8}
+                                        className="font-bold text-primary disabled:opacity-50"
+                                    >
+                                        Retry
+                                    </button>
                                 </div>
                             )}
                         </div>
@@ -202,6 +192,8 @@ const ElectricityBillPage = () => {
                                     type="number"
                                     value={amount}
                                     onChange={(e) => setAmount(e.target.value)}
+                                    min="1000"
+                                    step="1"
                                 />
                             </div>
                             <p className="text-xs text-slate-500 px-1">Minimum amount: ₦1,000</p>
@@ -242,7 +234,7 @@ const ElectricityBillPage = () => {
                 <div className="fixed bottom-0 left-0 right-0 max-w-[430px] mx-auto p-6 bg-background-dark/95 backdrop-blur-xl border-t border-white/5">
                     <button
                         onClick={handleSubmit}
-                        disabled={!meterNumber || !disco || !amount || processing || !!validationError || isValidating || !customerName}
+                        disabled={!meterNumber || !disco || !amount || Number(amount) < 1000 || processing || !meterVerification.isVerified || meterVerification.isVerifying || !detailsConfirmed}
                         className="w-full bg-primary hover:bg-primary/90 text-background-dark font-extrabold py-5 rounded-lg flex items-center justify-center gap-2 shadow-lg shadow-primary/20 active:scale-[0.97] transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                         {processing ? <Loader2 className="animate-spin" /> : (
@@ -253,14 +245,6 @@ const ElectricityBillPage = () => {
                         )}
 
                     </button>
-                    <div className="mt-4 flex justify-center items-center gap-1">
-                        <span className="material-icons-round text-slate-500 text-xs">
-                            verified_user
-                        </span>
-                        <span className="text-10px text-slate-500 uppercase tracking-widest font-bold">
-                            PCI-DSS Compliant Secure Gateway
-                        </span>
-                    </div>
                 </div>
 
                 {/* Floating UI Decoration */}
