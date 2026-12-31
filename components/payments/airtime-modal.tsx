@@ -266,6 +266,7 @@ export function AirtimeModal({ isOpen, onClose, onSuccess }: AirtimeModalProps) 
                           <InputOTPSlot
                             key={i}
                             index={i}
+                            masked
                             className="w-11 h-14 text-xl font-black border-2 border-gray-200 rounded-2xl bg-gray-50 text-gray-900 data-[active=true]:border-blue-500 data-[active=true]:ring-blue-100 transition-all text-center"
                           />
                         ))}

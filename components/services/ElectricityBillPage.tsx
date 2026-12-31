@@ -245,14 +245,6 @@ const ElectricityBillPage = () => {
                         )}
 
                     </button>
-                    <div className="mt-4 flex justify-center items-center gap-1">
-                        <span className="material-icons-round text-slate-500 text-xs">
-                            verified_user
-                        </span>
-                        <span className="text-10px text-slate-500 uppercase tracking-widest font-bold">
-                            PCI-DSS Compliant Secure Gateway
-                        </span>
-                    </div>
                 </div>
 
                 {/* Floating UI Decoration */}

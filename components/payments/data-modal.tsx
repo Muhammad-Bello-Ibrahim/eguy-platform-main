@@ -398,6 +398,7 @@ export function DataModal({ isOpen, onClose, onSuccess }: DataModalProps) {
                             <InputOTPSlot
                               key={i}
                               index={i}
+                              masked
                               className="w-11 h-14 text-xl font-black border-2 border-slate-100 dark:border-white/10 rounded-2xl bg-slate-50 dark:bg-zinc-800/40 text-slate-900 dark:text-white data-[active=true]:border-[#47f0d1] data-[active=true]:ring-[#47f0d1]/20 data-[active=true]:bg-white dark:data-[active=true]:bg-[#18182d] transition-all text-center"
                             />
                           ))}
