@@ -53,6 +53,7 @@ export function SelectBankModal({ isOpen, onClose, onSelect }: SelectBankModalPr
     const [accountName, setAccountName] = useState('');
     const [resolvingName, setResolvingName] = useState(false);
     const [resolveError, setResolveError] = useState('');
+    const [saveError, setSaveError] = useState('');
     const [submitting, setSubmitting] = useState(false);
 
     useEffect(() => {
@@ -91,6 +92,7 @@ export function SelectBankModal({ isOpen, onClose, onSelect }: SelectBankModalPr
         setAccountNumber('');
         setAccountName('');
         setResolveError('');
+        setSaveError('');
     };
 
     const handlePopularBankSelect = (name: string) => {
@@ -151,6 +153,7 @@ export function SelectBankModal({ isOpen, onClose, onSelect }: SelectBankModalPr
         if (!accountName || resolveError) return;
 
         setSubmitting(true);
+        setSaveError('');
         try {
             await onSelect(selectedBank!.name, accountNumber, accountName, selectedBank!.code);
             onClose();
@@ -162,7 +165,7 @@ export function SelectBankModal({ isOpen, onClose, onSelect }: SelectBankModalPr
                 setAccountName('');
             }, 300);
         } catch (error) {
-            console.error(error);
+            setSaveError(error instanceof Error ? error.message : "An error occurred while linking your bank account.");
         } finally {
             setSubmitting(false);
         }
@@ -281,7 +284,10 @@ export function SelectBankModal({ isOpen, onClose, onSelect }: SelectBankModalPr
                                             className={`bg-slate-50 border-slate-200 h-10 text-sm pr-10 ${resolveError ? 'border-red-300 focus:border-red-500' : ''}`}
                                             placeholder="1234567890"
                                             value={accountNumber}
-                                            onChange={(e) => setAccountNumber(e.target.value.replace(/\D/g, ''))}
+                                            onChange={(e) => {
+                                                setAccountNumber(e.target.value.replace(/\D/g, ''));
+                                                setSaveError('');
+                                            }}
                                         />
                                         {resolvingName && (
                                             <div className="absolute right-3 top-1/2 -translate-y-1/2">
@@ -315,6 +321,13 @@ export function SelectBankModal({ isOpen, onClose, onSelect }: SelectBankModalPr
                                     </p>
                                 </div>
                             </div>
+
+                            {saveError && (
+                                <div role="alert" className="flex items-start gap-2 my-4 rounded-xl border border-red-200 bg-red-50 p-3 text-red-700">
+                                    <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+                                    <p className="text-sm font-medium">{saveError}</p>
+                                </div>
+                            )}
 
                             <button
                                 type="submit"

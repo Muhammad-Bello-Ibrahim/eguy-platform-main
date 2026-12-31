@@ -31,30 +31,25 @@ export default function BankingPage() {
     };
 
     const handleAddAccount = async (bankName: string, accountNumber: string, accountName: string, bankCode: string) => {
-        try {
-            const res = await fetch('/api/user/banking', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    bank: bankName,
-                    bankCode, // Send bankCode
-                    accountNumber,
-                    accountName
-                })
-            });
+        const res = await fetch('/api/user/banking', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                bank: bankName,
+                bankCode,
+                accountNumber,
+                accountName
+            })
+        });
 
-            const data = await res.json();
+        const data = await res.json();
 
-            if (res.ok) {
-                await fetchAccounts();
-                setIsModalOpen(false); // Close modal on success
-            } else {
-                alert(data.error || "Failed to add account");
-            }
-        } catch (error) {
-            console.error("Error adding account", error);
-            alert("An error occurred");
+        if (!res.ok) {
+            throw new Error(data.error || "Failed to add account");
         }
+
+        await fetchAccounts();
+        setIsModalOpen(false);
     };
 
     const handleDelete = async (id: string, isPrimary: boolean) => {
