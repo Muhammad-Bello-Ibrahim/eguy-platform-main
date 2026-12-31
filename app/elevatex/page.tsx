@@ -501,6 +501,7 @@ export default function ElevatexPage() {
 										<InputOTPSlot
 											key={i}
 											index={i}
+											masked
 											className="w-12 h-12 text-xl font-bold border-2 border-white/10 rounded-xl bg-white/5 text-white data-[active=true]:border-[#47f0d1] data-[active=true]:ring-[#47f0d1]/20 transition-all text-center"
 										/>
 									))}

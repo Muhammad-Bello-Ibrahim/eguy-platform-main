@@ -336,6 +336,7 @@ const PaymentConfirmationContent = () => {
                                             <InputOTPSlot
                                                 key={i}
                                                 index={i}
+                                                masked
                                                 className="w-12 h-12 text-xl font-bold border-2 border-white/10 rounded-xl bg-white/5 text-white data-[active=true]:border-primary data-[active=true]:ring-primary/20 transition-all text-center"
                                             />
                                         ))}

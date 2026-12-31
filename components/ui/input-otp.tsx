@@ -38,13 +38,27 @@ function InputOTPGroup({ className, ...props }: React.ComponentProps<'div'>) {
 
 function InputOTPSlot({
   index,
+  masked = false,
   className,
   ...props
 }: React.ComponentProps<'div'> & {
   index: number
+  masked?: boolean
 }) {
   const inputOTPContext = React.useContext(OTPInputContext)
   const { char, hasFakeCaret, isActive } = inputOTPContext?.slots[index] ?? {}
+  const [revealedChar, setRevealedChar] = React.useState<string | null>(null)
+
+  React.useEffect(() => {
+    if (!masked || !char) {
+      setRevealedChar(null)
+      return
+    }
+
+    setRevealedChar(char)
+    const timeout = window.setTimeout(() => setRevealedChar(null), 500)
+    return () => window.clearTimeout(timeout)
+  }, [char, masked])
 
   return (
     <div
@@ -56,7 +70,7 @@ function InputOTPSlot({
       )}
       {...props}
     >
-      {char}
+      {masked && char ? (revealedChar === char ? char : '*') : char}
       {hasFakeCaret && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
           <div className="animate-caret-blink bg-foreground h-4 w-px duration-1000" />

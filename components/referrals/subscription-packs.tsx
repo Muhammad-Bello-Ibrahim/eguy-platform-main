@@ -218,6 +218,7 @@ export function SubscriptionPacks({ onSubscriptionSuccess }: SubscriptionPacksPr
                     <InputOTPSlot
                       key={i}
                       index={i}
+                      masked
                       className="w-12 h-12 text-xl font-bold border-2 border-slate-200 dark:border-white/20 rounded-xl bg-slate-50 dark:bg-zinc-800/40 text-slate-900 dark:text-white data-[active=true]:border-primary data-[active=true]:ring-primary/20 transition-all text-center"
                     />
                   ))}

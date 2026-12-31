@@ -25,7 +25,6 @@ const CableSubscriptionPage = () => {
     const [isValidating, setIsValidating] = useState(false);
     const [customerName, setCustomerName] = useState<string | null>(null);
     const [validationError, setValidationError] = useState<string | null>(null);
-    const [autoRenewal, setAutoRenewal] = useState(true);
     const [processing, setProcessing] = useState(false);
     const [bundles, setBundles] = useState<ProviderBundles[]>([]);
     const [loadingBundles, setLoadingBundles] = useState(true);
@@ -315,27 +314,6 @@ const CableSubscriptionPage = () => {
                             )}
                         </div>
 
-                        {/* Auto-renewal Toggle */}
-                        <div className="flex items-center justify-between p-4 bg-white dark:glass-card rounded-lg border border-slate-200 dark:border-white/5 shadow-sm dark:shadow-none">
-                            <div className="flex items-center gap-3">
-                                <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary">
-                                    <span className="material-icons-round">sync</span>
-                                </div>
-                                <div>
-                                    <p className="text-sm font-bold text-slate-900 dark:text-white">Enable Auto-renewal</p>
-                                    <p className="text-xs text-slate-500 dark:text-slate-400">Never miss a match</p>
-                                </div>
-                            </div>
-                            <label className="relative inline-flex items-center cursor-pointer">
-                                <input
-                                    checked={autoRenewal}
-                                    onChange={(e) => setAutoRenewal(e.target.checked)}
-                                    className="sr-only peer"
-                                    type="checkbox"
-                                />
-                                <div className="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
-                            </label>
-                        </div>
                     </div>
 
                     {/* Summary Card */}

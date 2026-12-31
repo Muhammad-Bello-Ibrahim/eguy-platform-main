@@ -122,7 +122,7 @@ export function useTransactionPinSetup() {
               <InputOTP maxLength={4} value={pin} onChange={setPin} disabled={isSaving}>
                 <InputOTPGroup className="gap-3">
                   {[0, 1, 2, 3].map((index) => (
-                    <InputOTPSlot key={index} index={index} className="h-12 w-12 rounded-lg" />
+                    <InputOTPSlot key={index} index={index} masked className="h-12 w-12 rounded-lg" />
                   ))}
                 </InputOTPGroup>
               </InputOTP>
@@ -135,7 +135,7 @@ export function useTransactionPinSetup() {
               <InputOTP maxLength={4} value={confirmPin} onChange={setConfirmPin} disabled={isSaving}>
                 <InputOTPGroup className="gap-3">
                   {[0, 1, 2, 3].map((index) => (
-                    <InputOTPSlot key={index} index={index} className="h-12 w-12 rounded-lg" />
+                    <InputOTPSlot key={index} index={index} masked className="h-12 w-12 rounded-lg" />
                   ))}
                 </InputOTPGroup>
               </InputOTP>
