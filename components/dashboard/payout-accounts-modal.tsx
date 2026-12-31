@@ -115,7 +115,8 @@ export default function PayoutAccountsModal({ open, onClose, onSave }: {
       });
 
       if (!response.ok) {
-        throw new Error("Failed to save payout account");
+        const data = await response.json();
+        throw new Error(data.error || "Failed to save payout account");
       }
 
       // Update local state to reflect the saved account
