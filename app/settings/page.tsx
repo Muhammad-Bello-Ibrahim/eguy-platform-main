@@ -1,18 +1,23 @@
 "use client";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Bell, Shield, Palette, Globe, HelpCircle, LogOut, User, Moon, Sun, MessageCircle } from "lucide-react";
+import { ArrowLeft, Bell, Palette, Globe, LogOut, User, Moon, Sun, MessageCircle, Fingerprint } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
+import BiometricSetupModal from "@/components/auth/BiometricSetupModal";
 
 interface UserSettings {
   darkMode: boolean;
   notifications: boolean;
-  biometric: boolean;
   language: string;
   currency: string;
+}
+
+interface BiometricStatus {
+  biometricEnabled: boolean;
+  credentialCount: number;
 }
 
 export default function SettingsPage() {
@@ -20,10 +25,15 @@ export default function SettingsPage() {
   const [settings, setSettings] = useState<UserSettings>({
     darkMode: false,
     notifications: true,
-    biometric: false,
     language: "en",
     currency: "NGN",
   });
+  const [biometricStatus, setBiometricStatus] = useState<BiometricStatus>({
+    biometricEnabled: false,
+    credentialCount: 0,
+  });
+  const [biometricError, setBiometricError] = useState("");
+  const [showBiometricSetup, setShowBiometricSetup] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -33,15 +43,54 @@ export default function SettingsPage() {
 
   const fetchSettings = async () => {
     try {
-      const response = await fetch("/api/settings");
+      const [response, biometricResponse] = await Promise.all([
+        fetch("/api/settings"),
+        fetch("/api/auth/biometric/toggle"),
+      ]);
       if (response.ok) {
         const data = await response.json();
         setSettings(data.settings);
       }
+      if (biometricResponse.ok) {
+        setBiometricStatus(await biometricResponse.json());
+      } else {
+        const data = await biometricResponse.json();
+        setBiometricError(data.error || "Failed to load biometric settings");
+      }
     } catch (error) {
       console.error("Failed to fetch settings:", error);
+      setBiometricError("Unable to load biometric settings");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const refreshBiometricStatus = async () => {
+    const response = await fetch("/api/auth/biometric/toggle");
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.error || "Failed to load biometric settings");
+    }
+    setBiometricStatus(data);
+    setBiometricError("");
+  };
+
+  const updateBiometricEnabled = async (enabled: boolean) => {
+    setSaving(true);
+    setBiometricError("");
+    try {
+      const response = await fetch("/api/auth/biometric/toggle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Failed to update biometric sign-in");
+      setBiometricStatus((current) => ({ ...current, biometricEnabled: data.biometricEnabled }));
+    } catch (error) {
+      setBiometricError(error instanceof Error ? error.message : "Failed to update biometric sign-in");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -197,18 +246,39 @@ export default function SettingsPage() {
 
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <Shield className="w-5 h-5 text-gray-600" />
+                  <Fingerprint className="w-5 h-5 text-gray-600" />
                   <div>
                     <p className="font-medium text-gray-900">Biometric Authentication</p>
-                    <p className="text-sm text-gray-500">Use fingerprint or face unlock</p>
+                    <p className="text-sm text-gray-500">
+                      {biometricStatus.credentialCount > 0
+                        ? `${biometricStatus.credentialCount} device${biometricStatus.credentialCount === 1 ? "" : "s"} enrolled`
+                        : "Enroll this device to sign in with fingerprint or face unlock"}
+                    </p>
                   </div>
                 </div>
-                <Switch
-                  checked={settings.biometric}
-                  onCheckedChange={(checked) => updateSetting("biometric", checked)}
-                  disabled={saving}
-                />
+                <div className="flex items-center gap-2">
+                  {biometricStatus.credentialCount > 0 && (
+                    <Button
+                      variant="outline"
+                      onClick={() => updateBiometricEnabled(!biometricStatus.biometricEnabled)}
+                      disabled={saving}
+                    >
+                      {biometricStatus.biometricEnabled ? "Disable" : "Enable"}
+                    </Button>
+                  )}
+                  <Button
+                    onClick={() => setShowBiometricSetup(true)}
+                    disabled={saving}
+                    className="gap-2"
+                  >
+                    <Fingerprint className="h-4 w-4" />
+                    {biometricStatus.credentialCount > 0 ? "Add device" : "Enroll"}
+                  </Button>
+                </div>
               </div>
+              {biometricError && (
+                <p role="alert" className="text-sm text-red-600">{biometricError}</p>
+              )}
             </CardContent>
           </Card>
 
@@ -283,6 +353,15 @@ export default function SettingsPage() {
           </Card>
         </div>
       </main>
+      <BiometricSetupModal
+        isOpen={showBiometricSetup}
+        onClose={() => setShowBiometricSetup(false)}
+        onSuccess={() => {
+          void refreshBiometricStatus().catch((error) => {
+            setBiometricError(error instanceof Error ? error.message : "Unable to refresh biometric status");
+          });
+        }}
+      />
     </div>
   );
 }

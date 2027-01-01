@@ -1,42 +1,62 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, Fingerprint, Shield, CheckCircle2 } from 'lucide-react';
-import { registerBiometric, getBiometricName } from '@/lib/biometric';
+import {
+    getBiometricName,
+    getBiometricUnavailableMessage,
+    isBiometricAvailable,
+    registerBiometric,
+} from '@/lib/biometric';
 import { useToast } from '@/hooks/use-toast';
 
 interface BiometricSetupModalProps {
     isOpen: boolean;
     onClose: () => void;
-    userId: string;
-    userName: string;
     onSuccess?: () => void;
 }
 
 export default function BiometricSetupModal({
     isOpen,
     onClose,
-    userId,
-    userName,
     onSuccess,
 }: BiometricSetupModalProps) {
     const [isRegistering, setIsRegistering] = useState(false);
     const [isSuccess, setIsSuccess] = useState(false);
+    const [biometricName, setBiometricName] = useState('Biometric sign-in');
+    const [biometricUnavailableMessage, setBiometricUnavailableMessage] = useState('');
     const { toast } = useToast();
 
+    useEffect(() => {
+        setBiometricName(getBiometricName());
+        if (!isBiometricAvailable()) {
+            setBiometricUnavailableMessage(getBiometricUnavailableMessage());
+        }
+    }, []);
+
     if (!isOpen) return null;
+    const biometricAvailable = isBiometricAvailable();
 
     const handleSetup = async () => {
         setIsRegistering(true);
         try {
-            // Register biometric credential
-            const credential = await registerBiometric(userId, userName);
+            const optionsResponse = await fetch('/api/auth/biometric/register/options', {
+                method: 'POST',
+            });
+            const optionsData = await optionsResponse.json();
+            if (!optionsResponse.ok) {
+                throw new Error(optionsData.error || 'Unable to start biometric enrollment');
+            }
 
-            // Save to database
+            const credential = await registerBiometric(optionsData.options);
+
             const response = await fetch('/api/auth/biometric/register', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ credential }),
+                body: JSON.stringify({
+                    challenge: optionsData.options.challenge,
+                    credential,
+                }),
             });
 
             if (!response.ok) {
@@ -47,18 +67,20 @@ export default function BiometricSetupModal({
             setIsSuccess(true);
             toast({
                 title: 'Success!',
-                description: `${getBiometricName()} has been set up successfully.`,
+                description: `${biometricName} has been set up successfully.`,
             });
 
             setTimeout(() => {
                 onSuccess?.();
                 onClose();
             }, 2000);
-        } catch (error: any) {
+        } catch (error) {
             console.error('Biometric setup error:', error);
             toast({
                 title: 'Setup Failed',
-                description: error.message || 'Failed to set up biometric authentication',
+                description: error instanceof Error
+                    ? error.message
+                    : 'Failed to set up biometric authentication',
                 variant: 'destructive',
             });
         } finally {
@@ -86,12 +108,14 @@ export default function BiometricSetupModal({
                             )}
                         </div>
                         <h2 className="text-2xl font-bold text-slate-900 dark:text-white">
-                            {isSuccess ? 'All Set!' : `Set Up ${getBiometricName()}`}
+                            {isSuccess ? 'All Set!' : `Set Up ${biometricName}`}
                         </h2>
                         <p className="text-sm text-slate-600 dark:text-slate-400 mt-2">
                             {isSuccess
                                 ? 'You can now use biometric authentication to sign in'
-                                : 'Sign in faster and more securely'}
+                                : biometricAvailable
+                                    ? 'Sign in faster and more securely'
+                                    : biometricUnavailableMessage}
                         </p>
                     </div>
                 </div>
@@ -100,35 +124,41 @@ export default function BiometricSetupModal({
                 <div className="p-6 space-y-4">
                     {!isSuccess && (
                         <>
-                            <div className="space-y-3">
-                                <div className="flex items-start gap-3">
-                                    <Shield className="w-5 h-5 text-primary mt-0.5 flex-shrink-0" />
-                                    <div>
-                                        <h3 className="font-semibold text-slate-900 dark:text-white text-sm">
-                                            Enhanced Security
-                                        </h3>
-                                        <p className="text-xs text-slate-600 dark:text-slate-400">
-                                            Your biometric data never leaves your device
-                                        </p>
+                            {!biometricAvailable ? (
+                                <p role="alert" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-800">
+                                    {biometricUnavailableMessage}
+                                </p>
+                            ) : (
+                                <div className="space-y-3">
+                                    <div className="flex items-start gap-3">
+                                        <Shield className="w-5 h-5 text-primary mt-0.5 flex-shrink-0" />
+                                        <div>
+                                            <h3 className="font-semibold text-slate-900 dark:text-white text-sm">
+                                                Enhanced Security
+                                            </h3>
+                                            <p className="text-xs text-slate-600 dark:text-slate-400">
+                                                Your biometric data never leaves your device
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div className="flex items-start gap-3">
+                                        <Fingerprint className="w-5 h-5 text-primary mt-0.5 flex-shrink-0" />
+                                        <div>
+                                            <h3 className="font-semibold text-slate-900 dark:text-white text-sm">
+                                                Quick Access
+                                            </h3>
+                                            <p className="text-xs text-slate-600 dark:text-slate-400">
+                                                Sign in with just a touch or glance
+                                            </p>
+                                        </div>
                                     </div>
                                 </div>
-                                <div className="flex items-start gap-3">
-                                    <Fingerprint className="w-5 h-5 text-primary mt-0.5 flex-shrink-0" />
-                                    <div>
-                                        <h3 className="font-semibold text-slate-900 dark:text-white text-sm">
-                                            Quick Access
-                                        </h3>
-                                        <p className="text-xs text-slate-600 dark:text-slate-400">
-                                            Sign in with just a touch or glance
-                                        </p>
-                                    </div>
-                                </div>
-                            </div>
+                            )}
 
                             <div className="pt-4">
                                 <button
                                     onClick={handleSetup}
-                                    disabled={isRegistering}
+                                    disabled={isRegistering || !biometricAvailable}
                                     className="w-full h-12 bg-primary text-background-dark font-bold rounded-xl shadow-lg shadow-primary/20 hover:opacity-90 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                                 >
                                     {isRegistering ? (
@@ -136,11 +166,13 @@ export default function BiometricSetupModal({
                                             <div className="w-5 h-5 border-2 border-background-dark border-t-transparent rounded-full animate-spin" />
                                             Setting Up...
                                         </>
-                                    ) : (
+                                    ) : biometricAvailable ? (
                                         <>
                                             <Fingerprint className="w-5 h-5" />
-                                            Enable {getBiometricName()}
+                                            Enable {biometricName}
                                         </>
+                                    ) : (
+                                        <>Unavailable</>
                                     )}
                                 </button>
                                 <button

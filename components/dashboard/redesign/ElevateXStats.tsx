@@ -9,16 +9,28 @@ export function ElevateXStats() {
     const [loading, setLoading] = React.useState(true);
 
     React.useEffect(() => {
-        fetch('/api/referrals/stats')
-            .then(res => res.json())
-            .then(data => {
-                setStats(data);
-                setLoading(false);
-            })
-            .catch(err => {
-                console.error(err);
-                setLoading(false);
-            });
+        let isMounted = true;
+        const fetchStats = async () => {
+            try {
+                const response = await fetch('/api/referrals/stats', { cache: 'no-store' });
+                if (!response.ok) throw new Error('Failed to load ElevateX earnings');
+                const data = await response.json();
+                if (isMounted) setStats(data);
+            } catch (error) {
+                console.error('Failed to load ElevateX earnings:', error);
+            } finally {
+                if (isMounted) setLoading(false);
+            }
+        };
+
+        void fetchStats();
+        const interval = window.setInterval(fetchStats, 30000);
+        window.addEventListener('focus', fetchStats);
+        return () => {
+            isMounted = false;
+            window.clearInterval(interval);
+            window.removeEventListener('focus', fetchStats);
+        };
     }, []);
 
     // Define Cycles/Levels based on Total Earnings

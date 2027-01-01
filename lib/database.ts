@@ -1,8 +1,21 @@
 import { MongoClient, Db, ObjectId, Document } from "mongodb"
+import type { AuthenticatorTransportFuture } from "@simplewebauthn/server"
 
 let cachedClient: MongoClient | null = null
 let cachedDb: Db | null = null
 let electricityIndexesReady: Promise<void> | null = null
+let webAuthnIndexesReady: Promise<void> | null = null
+
+export interface BiometricCredential {
+  id: string
+  publicKey: string
+  counter: number
+  transports?: AuthenticatorTransportFuture[]
+  deviceName?: string
+  deviceType?: string
+  backedUp?: boolean
+  createdAt: Date
+}
 
 export interface LinkedAccount {
   id: string
@@ -38,9 +51,20 @@ export interface DatabaseUser {
   lga?: string
   twoFactorEnabled?: boolean
   biometricEnabled?: boolean
-  biometricCredentials?: any[]
+  biometricCredentials?: BiometricCredential[]
+  status?: string
+  role?: string
+  kycStatus?: string
 }
 
+type MongoDatabaseUser = Omit<DatabaseUser, "id"> & { _id: ObjectId }
+type WebAuthnChallenge = {
+  _id: string
+  userId: string
+  purpose: "registration" | "authentication"
+  expiresAt: Date
+  createdAt: Date
+}
 
 export class Database {
   // =========================
@@ -86,6 +110,25 @@ export class Database {
       })
     }
     await electricityIndexesReady
+  }
+
+  private static async ensureWebAuthnIndexes(db: Db) {
+    if (!webAuthnIndexesReady) {
+      webAuthnIndexesReady = Promise.all([
+        db.collection("webauthn_challenges").createIndex(
+          { expiresAt: 1 },
+          { expireAfterSeconds: 0, name: "webauthn_challenge_expiry" },
+        ),
+        db.collection("users").createIndex(
+          { "biometricCredentials.id": 1 },
+          { unique: true, sparse: true, name: "biometric_credential_id_unique" },
+        ),
+      ]).then(() => undefined).catch((error) => {
+        webAuthnIndexesReady = null
+        throw error
+      })
+    }
+    await webAuthnIndexesReady
   }
 
   static async createElectricityVerification(data: {
@@ -937,6 +980,37 @@ export class Database {
     return result?.totalEarnings ?? 0
   }
 
+  static async getUserReferralEarningsByLevel(userId: string): Promise<{
+    totalEarnings: number
+    directEarnings: number
+    networkEarnings: number
+  }> {
+    const db = await this.getDb()
+    const results = await db.collection("transactions").aggregate<{
+      _id: number | null
+      total: number
+    }>([
+      { $match: { userId, type: "referral_bonus", status: "completed" } },
+      {
+        $group: {
+          _id: { $ifNull: ["$metadata.level", null] },
+          total: { $sum: "$amount" },
+        },
+      },
+    ]).toArray()
+
+    const totalEarnings = results.reduce((sum, result) => sum + result.total, 0)
+    const directEarnings = results
+      .filter((result) => result._id === 1)
+      .reduce((sum, result) => sum + result.total, 0)
+
+    return {
+      totalEarnings,
+      directEarnings,
+      networkEarnings: totalEarnings - directEarnings,
+    }
+  }
+
   static async findTransactionByReference(reference: string) {
     const db = await this.getDb()
     const tx = await db.collection("transactions").findOne({ reference })
@@ -1251,10 +1325,119 @@ export class Database {
   // =========================
   static async toggleBiometric(userId: string, enabled: boolean) {
     const db = await this.getDb()
-    await db.collection("users").updateOne(
+    if (enabled) {
+      const user = await db.collection("users").findOne(
+        { _id: new ObjectId(userId) },
+        { projection: { biometricCredentials: 1 } },
+      )
+      if (!user?.biometricCredentials?.length) {
+        throw new Error("Enroll a biometric credential before enabling biometric sign-in")
+      }
+    }
+
+    return db.collection("users").updateOne(
       { _id: new ObjectId(userId) },
       { $set: { biometricEnabled: enabled, updatedAt: new Date() } }
     )
+  }
+
+  static async saveBiometricCredential(userId: string, credential: BiometricCredential) {
+    if (!ObjectId.isValid(userId)) throw new Error("Invalid user ID")
+    const db = await this.getDb()
+    await this.ensureWebAuthnIndexes(db)
+    const now = new Date()
+    const users = db.collection<MongoDatabaseUser>("users")
+    const result = await users.updateOne(
+      { _id: new ObjectId(userId), "biometricCredentials.id": { $ne: credential.id } },
+      {
+        $push: { biometricCredentials: { ...credential, createdAt: credential.createdAt || now } },
+        $set: { biometricEnabled: true, updatedAt: now },
+      },
+    )
+
+    if (result.modifiedCount === 1) return
+
+    const user = await users.findOne(
+      { _id: new ObjectId(userId), "biometricCredentials.id": credential.id },
+      { projection: { _id: 1 } },
+    )
+    if (!user) throw new Error("Unable to save biometric credential")
+  }
+
+  static async findUserByCredentialId(credentialId: string): Promise<{
+    user: DatabaseUser
+    credential: BiometricCredential
+  } | null> {
+    if (!credentialId) return null
+    const db = await this.getDb()
+    const user = await db.collection<MongoDatabaseUser>("users").findOne({
+      "biometricCredentials.id": credentialId,
+    })
+    if (!user) return null
+
+    const credential = (user.biometricCredentials || []).find(
+      (item: BiometricCredential) => item.id === credentialId,
+    )
+    if (!credential) return null
+    return {
+      user: { ...user, id: user._id.toString() },
+      credential,
+    }
+  }
+
+  static async saveWebAuthnChallenge(data: {
+    challenge: string
+    userId: string
+    purpose: "registration" | "authentication"
+  }) {
+    const db = await this.getDb()
+    await this.ensureWebAuthnIndexes(db)
+    await db.collection<WebAuthnChallenge>("webauthn_challenges").insertOne({
+      _id: data.challenge,
+      userId: data.userId,
+      purpose: data.purpose,
+      expiresAt: new Date(Date.now() + 5 * 60 * 1000),
+      createdAt: new Date(),
+    })
+  }
+
+  static async consumeWebAuthnChallenge(
+    challenge: string,
+    userId: string,
+    purpose: "registration" | "authentication",
+  ): Promise<boolean> {
+    const db = await this.getDb()
+    await this.ensureWebAuthnIndexes(db)
+    const record = await db.collection<WebAuthnChallenge>("webauthn_challenges").findOneAndDelete({
+      _id: challenge,
+      userId,
+      purpose,
+      expiresAt: { $gt: new Date() },
+    })
+    return record !== null
+  }
+
+  static async updateBiometricCredentialCounter(
+    userId: string,
+    credentialId: string,
+    expectedCounter: number,
+    counter: number,
+  ): Promise<boolean> {
+    const db = await this.getDb()
+    const result = await db.collection<MongoDatabaseUser>("users").updateOne(
+      {
+        _id: new ObjectId(userId),
+        biometricCredentials: { $elemMatch: { id: credentialId, counter: expectedCounter } },
+      },
+      {
+        $set: {
+          "biometricCredentials.$[credential].counter": counter,
+          updatedAt: new Date(),
+        },
+      },
+      { arrayFilters: [{ "credential.id": credentialId, "credential.counter": expectedCounter }] },
+    )
+    return result.matchedCount === 1
   }
 
   static async toggleTwoFactor(userId: string, enabled: boolean) {
