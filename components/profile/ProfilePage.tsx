@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import { ProfileSkeleton } from './skeletons';
+import BiometricSetupModal from '@/components/auth/BiometricSetupModal';
 
 export default function ProfilePage() {
     const router = useRouter();
@@ -14,6 +15,9 @@ export default function ProfilePage() {
     const [isLoading, setIsLoading] = useState(true);
     const [is2FAEnabled, setIs2FAEnabled] = useState(false);
     const [isBiometricEnabled, setIsBiometricEnabled] = useState(false);
+    const [biometricCredentialCount, setBiometricCredentialCount] = useState(0);
+    const [biometricError, setBiometricError] = useState('');
+    const [showBiometricSetup, setShowBiometricSetup] = useState(false);
     const [isToggling, setIsToggling] = useState(false);
 
     useEffect(() => {
@@ -24,7 +28,14 @@ export default function ProfilePage() {
                     const data = await response.json();
                     setUser(data.user);
                     setIs2FAEnabled(data.user.twoFactorEnabled || false);
-                    setIsBiometricEnabled(data.user.biometricEnabled || false);
+                    const biometricResponse = await fetch('/api/auth/biometric/toggle');
+                    const biometricData = await biometricResponse.json();
+                    if (biometricResponse.ok) {
+                        setIsBiometricEnabled(biometricData.biometricEnabled);
+                        setBiometricCredentialCount(biometricData.credentialCount);
+                    } else {
+                        setBiometricError(biometricData.error || 'Failed to load biometric settings');
+                    }
                 } else {
                     // Redirect to login if unauthorized
                     router.push('/login');
@@ -81,20 +92,21 @@ export default function ProfilePage() {
         if (isToggling) return;
         setIsToggling(true);
         const newValue = !isBiometricEnabled;
-        setIsBiometricEnabled(newValue); // Optimistic update
+        setBiometricError('');
         try {
             const res = await fetch("/api/auth/biometric/toggle", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ enabled: newValue })
             });
+            const data = await res.json();
             if (!res.ok) {
-                throw new Error("Failed to toggle Biometric");
+                throw new Error(data.error || "Failed to toggle biometric sign-in");
             }
+            setIsBiometricEnabled(data.biometricEnabled);
         } catch (error) {
             console.error(error);
-            setIsBiometricEnabled(!newValue); // Revert
-            alert("Failed to update Biometric status.");
+            setBiometricError(error instanceof Error ? error.message : "Failed to update biometric status");
         } finally {
             setIsToggling(false);
         }
@@ -204,17 +216,39 @@ export default function ProfilePage() {
                                 </div>
                                 <div className="text-left">
                                     <p className="text-sm font-semibold">Biometric Login</p>
-                                    <p className="text-xs text-primary font-medium">{isBiometricEnabled ? 'Enabled' : 'Disabled'}</p>
+                                    <p className="text-xs text-primary font-medium">
+                                        {biometricCredentialCount === 0
+                                            ? 'No device enrolled'
+                                            : `${isBiometricEnabled ? 'Enabled' : 'Disabled'} · ${biometricCredentialCount} device${biometricCredentialCount === 1 ? '' : 's'}`}
+                                    </p>
                                 </div>
                             </div>
-                            {/* Toggle Switch */}
-                            <div 
-                                onClick={handleToggleBiometric}
-                                className={`relative inline-flex items-center cursor-pointer w-11 h-6 rounded-full transition-colors ${isBiometricEnabled ? 'bg-primary' : 'bg-slate-300 dark:bg-slate-600'}`}
-                            >
-                                <div className={`absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition-transform shadow-sm ${isBiometricEnabled ? 'translate-x-5' : 'translate-x-0'}`}></div>
+                            <div className="flex items-center gap-2">
+                                {biometricCredentialCount > 0 && (
+                                    <button
+                                        type="button"
+                                        onClick={handleToggleBiometric}
+                                        disabled={isToggling}
+                                        className="rounded-lg border border-slate-200 dark:border-slate-600 px-3 py-2 text-xs font-semibold disabled:opacity-50"
+                                    >
+                                        {isBiometricEnabled ? 'Disable' : 'Enable'}
+                                    </button>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={() => setShowBiometricSetup(true)}
+                                    disabled={isToggling}
+                                    className="rounded-lg bg-primary/10 px-3 py-2 text-xs font-semibold text-primary disabled:opacity-50"
+                                >
+                                    {biometricCredentialCount > 0 ? 'Add device' : 'Enroll'}
+                                </button>
                             </div>
                         </div>
+                        {biometricError && (
+                            <p role="alert" className="border-b border-slate-100 px-4 py-2 text-xs text-red-600 dark:border-slate-700">
+                                {biometricError}
+                            </p>
+                        )}
 
                         <Link href="/profile/change-pin" className="w-full flex items-center justify-between p-4 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors">
                             <div className="flex items-center gap-4">
@@ -312,7 +346,7 @@ export default function ProfilePage() {
                         LOG OUT
                     </button>
 
-                    <button
+                    {/* <button
                         onClick={async () => {
                             if (confirm("Are you sure you want to delete your account? This action is permanent and cannot be undone.")) {
                                 try {
@@ -331,11 +365,28 @@ export default function ProfilePage() {
                         className="text-xs text-slate-400 hover:text-red-500 font-medium transition-colors mt-2"
                     >
                         Deactivate / Delete Account
-                    </button>
+                    </button> */}
 
-                    <p className="text-slate-600 dark:text-slate-500 text-[10px] uppercase tracking-[0.2em] font-bold mt-4">eGuy Fintech v2.4.1</p>
+                    {/* <p className="text-slate-600 dark:text-slate-500 text-[10px] uppercase tracking-[0.2em] font-bold mt-4">eGuy Fintech v2.4.1</p> */}
                 </div>
             </main>
+            <BiometricSetupModal
+                isOpen={showBiometricSetup}
+                onClose={() => setShowBiometricSetup(false)}
+                onSuccess={() => {
+                    fetch('/api/auth/biometric/toggle')
+                        .then(async (response) => {
+                            const data = await response.json();
+                            if (!response.ok) throw new Error(data.error || 'Failed to refresh biometric settings');
+                            setIsBiometricEnabled(data.biometricEnabled);
+                            setBiometricCredentialCount(data.credentialCount);
+                            setBiometricError('');
+                        })
+                        .catch((error) => {
+                            setBiometricError(error instanceof Error ? error.message : 'Failed to refresh biometric settings');
+                        });
+                }}
+            />
         </div>
     );
 }

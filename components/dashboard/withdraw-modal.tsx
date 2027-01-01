@@ -184,23 +184,23 @@ export function WithdrawModal({ isOpen, onClose, onSuccess }: WithdrawModalProps
   return (
     <>
     <Dialog open={isOpen} onOpenChange={(open) => !open && handleSuccessClose()}>
-      <DialogContent className="sm:max-w-md bg-white dark:bg-[#131321] border border-slate-100 dark:border-white/10 text-slate-900 dark:text-white rounded-3xl p-0 overflow-hidden shadow-[0_-10px_40px_rgba(0,0,0,0.1)] dark:shadow-[0_-10px_40px_rgba(0,0,0,0.5)]">
+      <DialogContent className="grid-cols-1 w-[calc(100vw-2rem)] max-w-md min-w-0 max-h-[calc(100dvh-1rem)] overflow-y-auto overscroll-contain [&>*]:min-w-0 sm:max-h-[90vh] bg-white dark:bg-[#131321] border border-slate-100 dark:border-white/10 text-slate-900 dark:text-white rounded-3xl p-0 shadow-[0_-10px_40px_rgba(0,0,0,0.1)] dark:shadow-[0_-10px_40px_rgba(0,0,0,0.5)]">
         {/* iOS Grabber */}
-        <div className="w-12 h-1.5 bg-slate-200 dark:bg-zinc-700 rounded-full mx-auto mt-3 mb-4"></div>
+        <div className="w-12 h-1.5 bg-slate-200 dark:bg-zinc-700 rounded-full mx-auto mt-3 mb-3 sm:mb-4"></div>
 
         {/* Header */}
-        <div className="flex justify-between items-center px-6 mb-6">
+        <div className="flex w-full min-w-0 justify-between items-center px-4 sm:px-6 mb-4 sm:mb-6">
           <DialogTitle className="text-xl font-bold text-slate-900 dark:text-white">
             {step === 'amount' ? 'Withdraw Funds' : step === 'otp' ? 'Enter OTP' : 'Success'}
           </DialogTitle>
         </div>
 
         {step === 'amount' ? (
-          <form className="space-y-6 px-6 pb-10" onSubmit={handleSubmit}>
+          <form className="w-full min-w-0 space-y-5 px-4 pb-6 sm:space-y-6 sm:px-6 sm:pb-10" onSubmit={handleSubmit}>
             {/* Balance Display */}
-            <div className="text-center mb-6">
+            <div className="text-center mb-4 sm:mb-6">
               <p className="text-slate-500 dark:text-zinc-400 text-sm font-medium mb-2">Available Balance</p>
-              <h3 className="text-[#47f0d1] text-3xl font-extrabold tracking-tight">
+              <h3 className="text-[#47f0d1] text-2xl sm:text-3xl font-extrabold tracking-tight break-words">
                 {isLoadingData ? "..." : formatCurrency(userBalance)}
               </h3>
             </div>
@@ -213,9 +213,9 @@ export function WithdrawModal({ isOpen, onClose, onSuccess }: WithdrawModalProps
 
             {/* Amount Input */}
             <div>
-              <Label htmlFor="amount" className="text-slate-500 dark:text-zinc-400 text-xs font-bold uppercase tracking-widest mb-3 block">Amount to Withdraw</Label>
+              <Label htmlFor="amount" className="text-slate-500 dark:text-zinc-400 text-xs font-bold uppercase tracking-widest mb-2 sm:mb-3 block">Amount to Withdraw</Label>
               <div className="relative">
-                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-white/50 text-xl font-bold">₦</span>
+                <span className="absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-white/50 text-xl font-bold">₦</span>
                 <Input
                   id="amount"
                   type="number"
@@ -225,11 +225,11 @@ export function WithdrawModal({ isOpen, onClose, onSuccess }: WithdrawModalProps
                   min={100}
                   step={100}
                   required
-                  className="w-full bg-slate-100 dark:bg-zinc-800/50 border-2 border-transparent focus:border-[#47f0d1] focus:ring-0 text-slate-900 dark:text-white text-2xl font-bold rounded-xl py-6 pl-10 pr-20 transition-all outline-none h-auto placeholder:text-slate-400 dark:placeholder:text-zinc-700"
+                  className="w-full min-w-0 bg-slate-100 dark:bg-zinc-800/50 border-2 border-transparent focus:border-[#47f0d1] focus:ring-0 text-slate-900 dark:text-white text-xl sm:text-2xl font-bold rounded-xl py-5 sm:py-6 pl-9 sm:pl-10 pr-16 sm:pr-20 transition-all outline-none h-auto placeholder:text-slate-400 dark:placeholder:text-zinc-700"
                 />
                 <button
                   type="button"
-                  className="absolute right-3 top-1/2 -translate-y-1/2 px-4 py-1.5 bg-[#47f0d1]/20 hover:bg-[#47f0d1]/30 text-[#47f0d1] text-xs font-bold rounded-full transition-colors"
+                  className="absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 px-3 sm:px-4 py-1.5 bg-[#47f0d1]/20 hover:bg-[#47f0d1]/30 text-[#47f0d1] text-xs font-bold rounded-full transition-colors"
                   onClick={() => setAmount(userBalance.toString())}
                 >
                   MAX
@@ -242,7 +242,7 @@ export function WithdrawModal({ isOpen, onClose, onSuccess }: WithdrawModalProps
             <div>
               <Label className="text-slate-500 dark:text-zinc-400 text-xs font-bold uppercase tracking-widest mb-3 block">Send to</Label>
               {payoutAccount ? (
-                <div className="flex items-center gap-4 bg-slate-100 dark:bg-zinc-800/50 border border-slate-200 dark:border-white/5 p-4 rounded-xl hover:bg-slate-200 dark:hover:bg-zinc-800 transition-colors group">
+                <div className="flex min-w-0 items-center gap-3 sm:gap-4 bg-slate-100 dark:bg-zinc-800/50 border border-slate-200 dark:border-white/5 p-3 sm:p-4 rounded-xl hover:bg-slate-200 dark:hover:bg-zinc-800 transition-colors group">
                   <div className="w-12 h-12 bg-white rounded-lg flex items-center justify-center overflow-hidden flex-shrink-0 shadow-sm">
                     <span className="text-zinc-900 font-bold text-xl">{payoutAccount.bank.substring(0, 2).toUpperCase()}</span>
                   </div>
@@ -273,15 +273,15 @@ export function WithdrawModal({ isOpen, onClose, onSuccess }: WithdrawModalProps
 
             {/* Summary Card */}
             {amount && Number.parseFloat(amount) >= 100 && (
-              <div className="bg-slate-50 dark:bg-zinc-900/40 rounded-xl p-5 border border-slate-200 dark:border-white/5 space-y-3">
+              <div className="bg-slate-50 dark:bg-zinc-900/40 rounded-xl p-4 sm:p-5 border border-slate-200 dark:border-white/5 space-y-3">
                 <div className="flex justify-between items-center text-sm">
-                  <span className="text-slate-500 dark:text-zinc-500">Transaction Fee</span>
-                  <span className="text-slate-900 dark:text-zinc-300">{formatCurrency(transactionFee)}</span>
+                  <span className="min-w-0 text-slate-500 dark:text-zinc-500">Transaction Fee</span>
+                  <span className="shrink-0 text-slate-900 dark:text-zinc-300">{formatCurrency(transactionFee)}</span>
                 </div>
                 <div className="h-px bg-slate-200 dark:bg-white/5"></div>
                 <div className="flex justify-between items-center">
-                  <span className="text-slate-900 dark:text-zinc-300 font-medium">Final Amount</span>
-                  <span className="text-[#47f0d1] text-lg font-bold">{formatCurrency(amountAfterFee)}</span>
+                  <span className="min-w-0 text-slate-900 dark:text-zinc-300 font-medium">Final Amount</span>
+                  <span className="shrink-0 text-[#47f0d1] text-base sm:text-lg font-bold">{formatCurrency(amountAfterFee)}</span>
                 </div>
               </div>
             )}
@@ -299,13 +299,13 @@ export function WithdrawModal({ isOpen, onClose, onSuccess }: WithdrawModalProps
                     value={pin}
                     onChange={(value) => setPin(value)}
                   >
-                    <InputOTPGroup className="gap-3">
+                    <InputOTPGroup className="gap-2 sm:gap-3">
                       {[0, 1, 2, 3].map((i) => (
                         <InputOTPSlot
                           key={i}
                           index={i}
                           masked
-                          className="w-11 h-14 text-xl font-bold border-2 border-slate-200 dark:border-white/20 rounded-xl bg-slate-100 dark:bg-zinc-800/40 text-slate-900 dark:text-white data-[active=true]:border-[#47f0d1] data-[active=true]:ring-[#47f0d1]/20 transition-all text-center"
+                          className="w-10 h-12 sm:w-11 sm:h-14 text-lg sm:text-xl font-bold border-2 border-slate-200 dark:border-white/20 rounded-xl bg-slate-100 dark:bg-zinc-800/40 text-slate-900 dark:text-white data-[active=true]:border-[#47f0d1] data-[active=true]:ring-[#47f0d1]/20 transition-all text-center"
                         />
                       ))}
                     </InputOTPGroup>
@@ -318,7 +318,7 @@ export function WithdrawModal({ isOpen, onClose, onSuccess }: WithdrawModalProps
             <Button
               type="submit"
               disabled={isLoading || !payoutAccount || !amount || Number.parseFloat(amount) > userBalance || pin.length !== 4}
-              className="w-full bg-[#47f0d1] hover:bg-[#47f0d1]/90 text-[#131321] font-extrabold py-6 rounded-xl transition-all shadow-[0_4px_20px_rgba(71,240,209,0.3)] active:scale-[0.98] text-lg h-auto disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full min-w-0 bg-[#47f0d1] hover:bg-[#47f0d1]/90 text-[#131321] font-extrabold py-5 sm:py-6 rounded-xl transition-all shadow-[0_4px_20px_rgba(71,240,209,0.3)] active:scale-[0.98] text-base sm:text-lg h-auto disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isLoading ? (
                 <>
@@ -331,14 +331,14 @@ export function WithdrawModal({ isOpen, onClose, onSuccess }: WithdrawModalProps
             </Button>
 
             {/* Trust Badge */}
-            <div className="flex items-center justify-center gap-2 pt-2">
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
               <ShieldCheck className="text-[#47f0d1]/60 w-5 h-5" />
               <span className="text-zinc-500 text-xs font-medium uppercase tracking-widest">Secured by eGuy</span>
             </div>
 
           </form>
         ) : step === 'otp' ? (
-          <form className="space-y-6 px-6 pb-10" onSubmit={handleFinalize}>
+          <form className="w-full min-w-0 space-y-5 px-4 pb-6 sm:space-y-6 sm:px-6 sm:pb-10" onSubmit={handleFinalize}>
             <div className="text-center mb-4">
               <p className="text-slate-500 dark:text-zinc-400 text-sm">
                 Please enter the OTP sent to your phone to confirm the withdrawal of <span className="text-[#47f0d1] font-bold">{formatCurrency(Number.parseFloat(amount))}</span>.
@@ -357,13 +357,13 @@ export function WithdrawModal({ isOpen, onClose, onSuccess }: WithdrawModalProps
                 value={otp}
                 onChange={(value) => setOtp(value)}
               >
-                <InputOTPGroup className="gap-2">
-                  <InputOTPSlot index={0} className="w-10 h-14 text-lg font-bold border-2 border-slate-200 dark:border-white/20 rounded-lg text-slate-900 dark:text-white" />
-                  <InputOTPSlot index={1} className="w-10 h-14 text-lg font-bold border-2 border-slate-200 dark:border-white/20 rounded-lg text-slate-900 dark:text-white" />
-                  <InputOTPSlot index={2} className="w-10 h-14 text-lg font-bold border-2 border-slate-200 dark:border-white/20 rounded-lg text-slate-900 dark:text-white" />
-                  <InputOTPSlot index={3} className="w-10 h-14 text-lg font-bold border-2 border-slate-200 dark:border-white/20 rounded-lg text-slate-900 dark:text-white" />
-                  <InputOTPSlot index={4} className="w-10 h-14 text-lg font-bold border-2 border-slate-200 dark:border-white/20 rounded-lg text-slate-900 dark:text-white" />
-                  <InputOTPSlot index={5} className="w-10 h-14 text-lg font-bold border-2 border-slate-200 dark:border-white/20 rounded-lg text-slate-900 dark:text-white" />
+                <InputOTPGroup className="gap-1 sm:gap-2">
+                  <InputOTPSlot index={0} className="w-9 h-12 sm:w-10 sm:h-14 text-base sm:text-lg font-bold border-2 border-slate-200 dark:border-white/20 rounded-lg text-slate-900 dark:text-white" />
+                  <InputOTPSlot index={1} className="w-9 h-12 sm:w-10 sm:h-14 text-base sm:text-lg font-bold border-2 border-slate-200 dark:border-white/20 rounded-lg text-slate-900 dark:text-white" />
+                  <InputOTPSlot index={2} className="w-9 h-12 sm:w-10 sm:h-14 text-base sm:text-lg font-bold border-2 border-slate-200 dark:border-white/20 rounded-lg text-slate-900 dark:text-white" />
+                  <InputOTPSlot index={3} className="w-9 h-12 sm:w-10 sm:h-14 text-base sm:text-lg font-bold border-2 border-slate-200 dark:border-white/20 rounded-lg text-slate-900 dark:text-white" />
+                  <InputOTPSlot index={4} className="w-9 h-12 sm:w-10 sm:h-14 text-base sm:text-lg font-bold border-2 border-slate-200 dark:border-white/20 rounded-lg text-slate-900 dark:text-white" />
+                  <InputOTPSlot index={5} className="w-9 h-12 sm:w-10 sm:h-14 text-base sm:text-lg font-bold border-2 border-slate-200 dark:border-white/20 rounded-lg text-slate-900 dark:text-white" />
                 </InputOTPGroup>
               </InputOTP>
             </div>
@@ -371,7 +371,7 @@ export function WithdrawModal({ isOpen, onClose, onSuccess }: WithdrawModalProps
             <Button
               type="submit"
               disabled={isLoading || otp.length !== 6}
-              className="w-full bg-[#47f0d1] hover:bg-[#47f0d1]/90 text-[#131321] font-extrabold py-6 rounded-xl transition-all shadow-[0_4px_20px_rgba(71,240,209,0.3)] active:scale-[0.98] text-lg h-auto disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full min-w-0 bg-[#47f0d1] hover:bg-[#47f0d1]/90 text-[#131321] font-extrabold py-5 sm:py-6 rounded-xl transition-all shadow-[0_4px_20px_rgba(71,240,209,0.3)] active:scale-[0.98] text-base sm:text-lg h-auto disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isLoading ? (
                 <>
@@ -382,14 +382,14 @@ export function WithdrawModal({ isOpen, onClose, onSuccess }: WithdrawModalProps
                 "Confirm Withdrawal"
               )}
             </Button>
-            <div className="flex items-center justify-center gap-2 pt-2">
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
               <button type="button" onClick={() => setStep('amount')} className="text-zinc-500 text-xs font-medium uppercase tracking-widest hover:text-white transition-colors">
                 Cancel
               </button>
             </div>
           </form>
         ) : (
-          <div className="px-6 pb-10 text-center space-y-6">
+          <div className="px-4 pb-6 text-center space-y-5 sm:px-6 sm:pb-10 sm:space-y-6">
             <div className="w-20 h-20 bg-[#47f0d1]/10 rounded-full flex items-center justify-center mx-auto mb-4">
               <ShieldCheck className="w-10 h-10 text-[#47f0d1]" />
             </div>
@@ -401,7 +401,7 @@ export function WithdrawModal({ isOpen, onClose, onSuccess }: WithdrawModalProps
             </div>
             <Button
               onClick={handleSuccessClose}
-              className="w-full bg-[#47f0d1] hover:bg-[#47f0d1]/90 text-[#131321] font-extrabold py-6 rounded-xl transition-all shadow-[0_4px_20px_rgba(71,240,209,0.3)] active:scale-[0.98] text-lg h-auto"
+              className="w-full min-w-0 bg-[#47f0d1] hover:bg-[#47f0d1]/90 text-[#131321] font-extrabold py-5 sm:py-6 rounded-xl transition-all shadow-[0_4px_20px_rgba(71,240,209,0.3)] active:scale-[0.98] text-base sm:text-lg h-auto"
             >
               Done
             </Button>

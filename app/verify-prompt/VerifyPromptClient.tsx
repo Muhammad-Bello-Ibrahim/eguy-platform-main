@@ -141,8 +141,6 @@ export default function VerifyPromptClient() {
                         setShowBiometricSetup(false);
                         router.push("/dashboard");
                     }}
-                    userId={userId}
-                    userName={email}
                     onSuccess={() => {
                         router.push("/dashboard");
                     }}

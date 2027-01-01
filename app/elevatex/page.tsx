@@ -107,19 +107,34 @@ export default function ElevatexPage() {
 
 	useEffect(() => {
 		if (subscribed) {
-			setTransactionsLoading(true);
-			fetch("/api/elevatex/transactions")
-				.then(async (res) => {
-					const data = await res.json();
-					if (!res.ok) throw new Error(data.error || "Failed to load ElevateX transactions");
+			let isMounted = true;
+			let isInitialLoad = true;
+			const refreshEarnings = async () => {
+				if (isInitialLoad) setTransactionsLoading(true);
+				try {
+					const [response] = await Promise.all([
+						fetch("/api/elevatex/transactions", { cache: "no-store" }),
+						fetchWalletBalance(),
+					]);
+					const data = await response.json();
+					if (!response.ok) throw new Error(data.error || "Failed to load ElevateX transactions");
+					if (!isMounted) return;
 					setElevatexTransactions(data.transactions || []);
 					const fallbackEarnings = (data.transactions || [])
 						.filter((tx: any) => tx.type === "referral_bonus" && tx.status === "completed")
 						.reduce((sum: number, tx: any) => sum + (tx.amount || 0), 0);
 					setEarnings(typeof data.totalEarnings === "number" ? data.totalEarnings : fallbackEarnings);
-				})
-				.catch((error) => console.error("Failed to load ElevateX transactions", error))
-				.finally(() => setTransactionsLoading(false));
+				} catch (error) {
+					console.error("Failed to load ElevateX earnings", error);
+				} finally {
+					isInitialLoad = false;
+					if (isMounted) setTransactionsLoading(false);
+				}
+			};
+
+			void refreshEarnings();
+			const earningsInterval = window.setInterval(refreshEarnings, 30000);
+			window.addEventListener("focus", refreshEarnings);
 
 			// Fetch referrals for tree
 			setNetworkLoading(true);
@@ -136,6 +151,12 @@ export default function ElevatexPage() {
 					setNetworkError("Unable to load your network right now.");
 				})
 				.finally(() => setNetworkLoading(false));
+
+			return () => {
+				isMounted = false;
+				window.clearInterval(earningsInterval);
+				window.removeEventListener("focus", refreshEarnings);
+			};
 		}
 	}, [subscribed]);
 

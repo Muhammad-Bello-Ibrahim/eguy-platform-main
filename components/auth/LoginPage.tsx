@@ -4,7 +4,12 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Mail, Lock, Eye, EyeOff, ArrowRight, Fingerprint, Loader2 } from 'lucide-react';
-import { isBiometricAvailable, authenticateWithBiometric, getBiometricName } from '@/lib/biometric';
+import {
+    authenticateWithBiometric,
+    getBiometricName,
+    getBiometricUnavailableMessage,
+    isBiometricAvailable,
+} from '@/lib/biometric';
 import { useToast } from '@/hooks/use-toast';
 
 export default function LoginPage() {
@@ -16,9 +21,17 @@ export default function LoginPage() {
     const [showPassword, setShowPassword] = useState(false);
     const [error, setError] = useState('');
     const [biometricAvailable, setBiometricAvailable] = useState(false);
+    const [biometricUnavailableMessage, setBiometricUnavailableMessage] = useState(
+        'Checking biometric support...',
+    );
+    const [biometricName, setBiometricName] = useState('Biometric sign-in');
     const [isBiometricLoading, setIsBiometricLoading] = useState(false);
 
-    useEffect(() => { setBiometricAvailable(isBiometricAvailable()); }, []);
+    useEffect(() => {
+        setBiometricAvailable(isBiometricAvailable());
+        setBiometricUnavailableMessage(getBiometricUnavailableMessage());
+        setBiometricName(getBiometricName());
+    }, []);
 
     const handleLogin = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -42,24 +55,39 @@ export default function LoginPage() {
     };
 
     const handleBiometricLogin = async () => {
-        if (!email) { setError('Please enter your email first'); return; }
+        if (!email.trim()) { setError('Please enter your email or phone number first'); return; }
         setIsBiometricLoading(true); setError('');
         try {
-            const authData = await authenticateWithBiometric([]);
+            const optionsResponse = await fetch('/api/auth/biometric/authenticate/options', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ emailOrPhone: email }),
+            });
+            const optionsData = await optionsResponse.json();
+            if (!optionsResponse.ok) {
+                throw new Error(optionsData.error || 'Biometric sign-in is unavailable');
+            }
+
+            const credential = await authenticateWithBiometric(optionsData.options);
             const res = await fetch('/api/auth/biometric/authenticate', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ credentialId: authData.credentialId, email }),
+                body: JSON.stringify({
+                    challenge: optionsData.options.challenge,
+                    credential,
+                }),
             });
             const data = await res.json();
             if (res.ok) {
                 sessionStorage.setItem('user', JSON.stringify(data.user));
-                toast({ title: 'Success!', description: `Authenticated with ${getBiometricName()}` });
+                toast({ title: 'Success!', description: `Authenticated with ${biometricName}` });
                 router.push('/dashboard');
             } else {
                 setError(data.error || 'Biometric authentication failed');
             }
-        } catch (err: any) { setError(err.message || 'Biometric authentication failed'); }
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Biometric authentication failed');
+        }
         finally { setIsBiometricLoading(false); }
     };
 
@@ -151,7 +179,7 @@ export default function LoginPage() {
                         </button>
 
                         {/* Divider */}
-                        {biometricAvailable && (
+                        {biometricAvailable ? (
                             <>
                                 <div className="flex items-center gap-3 py-1">
                                     <div className="flex-1 h-px bg-slate-100 dark:bg-white/[0.06]" />
@@ -163,15 +191,22 @@ export default function LoginPage() {
                                 <button
                                     type="button"
                                     onClick={handleBiometricLogin}
-                                    disabled={isBiometricLoading || !email}
+                                    disabled={isBiometricLoading || !email.trim()}
                                     className="w-full h-14 rounded-2xl bg-slate-100 dark:bg-zinc-900/60 border border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-zinc-300 font-bold text-sm hover:bg-slate-200 dark:hover:bg-zinc-800 transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
                                     {isBiometricLoading
                                         ? <><Loader2 className="w-5 h-5 animate-spin" /> Authenticating…</>
-                                        : <><Fingerprint className="w-5 h-5 text-[#47f0d1]" /> {getBiometricName()}</>
+                                        : <><Fingerprint className="w-5 h-5 text-[#47f0d1]" /> {biometricName}</>
                                     }
                                 </button>
+                                <p className="text-center text-xs text-slate-400 dark:text-zinc-500">
+                                    Enter the email or phone number linked to your enrolled device.
+                                </p>
                             </>
+                        ) : (
+                            <p className="text-center text-xs text-slate-500 dark:text-zinc-400">
+                                {biometricUnavailableMessage}
+                            </p>
                         )}
                     </form>
 

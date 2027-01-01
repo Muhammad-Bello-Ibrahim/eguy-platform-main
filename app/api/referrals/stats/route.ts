@@ -14,21 +14,20 @@ export async function GET() {
 
     const { user: sessionUser } = session as any;
 
-    const referrals = await Database.getUserReferrals(sessionUser.id);
-    const user = await Database.findUserById(sessionUser.id);
+    const [referrals, user, earnings] = await Promise.all([
+      Database.getUserReferrals(sessionUser.id),
+      Database.findUserById(sessionUser.id),
+      Database.getUserReferralEarningsByLevel(sessionUser.id),
+    ]);
     console.log("Fetched referrals:", referrals);
 
     const stats = {
       referralCode: (user as any)?.referralCode,
       totalReferrals: referrals.length,
       activeReferrals: referrals.filter((r) => r.status === "active").length,
-      totalEarnings: referrals.reduce((sum, r) => sum + (r.bonusAmount || 0), 0),
-      directEarnings: referrals
-        .filter(r => r.level === 1)
-        .reduce((sum, r) => sum + (r.bonusAmount || 0), 0),
-      networkEarnings: referrals
-        .filter(r => r.level > 1)
-        .reduce((sum, r) => sum + (r.bonusAmount || 0), 0),
+      totalEarnings: earnings.totalEarnings,
+      directEarnings: earnings.directEarnings,
+      networkEarnings: earnings.networkEarnings,
       referralsByLevel: {
         level1: referrals.filter((r) => r.level === 1).length,
         level2: referrals.filter((r) => r.level === 2).length,

@@ -107,7 +107,7 @@ export default function EditProfilePage() {
                     className="flex items-center gap-1 text-slate-500 dark:text-slate-400 hover:text-primary transition-colors"
                 >
                     <span className="material-icons-round text-2xl">chevron_left</span>
-                    <span className="font-bold text-sm">BACK</span>
+                    {/* <span className="font-bold text-sm">BACK</span> */}
                 </button>
                 <h1 className="text-lg font-extrabold tracking-tight">Edit Profile</h1>
                 <div className="w-10"></div>
@@ -210,7 +210,7 @@ export default function EditProfilePage() {
                     >
                         {saving ? "SAVING..." : "SAVE CHANGES"}
                     </button>
-                    <p className="text-center text-slate-600 text-[10px] mt-6 uppercase tracking-widest font-bold">Account Security: AES-256 Encrypted</p>
+                    {/* <p className="text-center text-slate-600 text-[10px] mt-6 uppercase tracking-widest font-bold">Account Security: AES-256 Encrypted</p> */}
                 </div>
             </main>
         </div>
