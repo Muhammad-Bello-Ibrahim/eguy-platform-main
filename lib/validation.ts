@@ -1,5 +1,8 @@
 import { z } from "zod"
 
+const phoneNumberSchema = z.string()
+  .regex(/^(?:\+[1-9]\d{6,14}|\d{11})$/, "Enter a valid phone number with country code")
+
 // ----------------------------------------------------
 // 1. SIGN UP VALIDATION SCHEMA
 // ----------------------------------------------------
@@ -12,9 +15,7 @@ export const signUpSchema = z.object({
     .email("Invalid email address")
     .max(45, "Email cannot exceed 45 characters")
     .transform(val => val.trim().toLowerCase()),
-  phone: z.string()
-    .length(11, "Phone number must be exactly 11 characters")
-    .regex(/^\d+$/, "Phone number must contain only digits"),
+  phone: phoneNumberSchema,
   password: z.string()
     .min(6, "Password must be at least 6 characters")
     .max(100, "Password cannot exceed 100 characters"),
@@ -30,10 +31,13 @@ export const signUpSchema = z.object({
     .max(30)
     .optional(),
   address: z.string()
-    .max(45, "Address cannot exceed 45 characters")
+    .max(200, "Address cannot exceed 200 characters")
     .transform(val => val.trim())
     .optional()
     .or(z.literal("")),
+  country: z.string().trim().min(1).max(100).optional(),
+  state: z.string().trim().min(1).max(100).optional(),
+  lga: z.string().trim().min(1).max(100).optional().or(z.literal("")),
 }).strict() // Reject/Strip extra params to prevent mass assignment
 
 // ----------------------------------------------------
@@ -45,10 +49,7 @@ export const profileUpdateSchema = z.object({
     .max(45, "Full name cannot exceed 45 characters")
     .transform(val => val.trim())
     .optional(),
-  phone: z.string()
-    .length(11, "Phone number must be exactly 11 characters")
-    .regex(/^\d+$/, "Phone number must contain only digits")
-    .optional(),
+  phone: phoneNumberSchema.optional(),
   avatar: z.string()
     .max(255)
     .nullable()
@@ -77,10 +78,7 @@ export const profileSettingsSchema = z.object({
     .max(45, "Full name cannot exceed 45 characters")
     .transform(val => val.trim())
     .optional(),
-  phone: z.string()
-    .length(11, "Phone number must be exactly 11 characters")
-    .regex(/^\d+$/, "Phone number must contain only digits")
-    .optional(),
+  phone: phoneNumberSchema.optional(),
   avatar: z.string().max(255).nullable().optional(),
   bio: z.string().max(200).optional(),
   location: z.string()

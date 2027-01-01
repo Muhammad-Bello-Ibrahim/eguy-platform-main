@@ -16,7 +16,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: errorMsg }, { status: 400 })
     }
 
-    const { fullName, email, phone, password, transactionPin, referralCode, dob, address } = validation.data
+    const { fullName, email, phone, password, transactionPin, referralCode, dob, address, country, state, lga } = validation.data
 
 
     // Check if user already exists
@@ -25,7 +25,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "User with this email already exists" }, { status: 400 })
     }
 
-    const existingUserByPhone = await Database.findUserByPhone(phone)
+    let existingUserByPhone = await Database.findUserByPhone(phone)
+    if (!existingUserByPhone && /^\+234\d{10}$/.test(phone)) {
+      existingUserByPhone = await Database.findUserByPhone(`0${phone.slice(4)}`)
+    } else if (!existingUserByPhone && /^0\d{10}$/.test(phone)) {
+      existingUserByPhone = await Database.findUserByPhone(`+234${phone.slice(1)}`)
+    }
     if (existingUserByPhone) {
       return NextResponse.json({ error: "User with this phone number already exists" }, { status: 400 })
     }
@@ -53,6 +58,9 @@ export async function POST(request: NextRequest) {
       transactionPin: pinHash,
       dob,
       address,
+      country,
+      state,
+      lga,
       walletBalance: 0,
       referralCode: "", // Referral code generated upon ElevateX activation
       referredBy,
