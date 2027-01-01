@@ -33,8 +33,8 @@ export default function RegisterStep1() {
             <div className="w-full max-w-[430px] h-screen bg-white dark:bg-[#131321] relative overflow-hidden flex flex-col shadow-2xl border-x border-slate-100 dark:border-white/5">
                 
                 {/* Header */}
-                <header className="pt-14 pb-4 px-8 flex items-center justify-between sticky top-0 bg-white/80 dark:bg-[#131321]/80 backdrop-blur-md z-20 border-b border-slate-100 dark:border-white/5">
-                    <button 
+                <header className="pt-14 pb-4 px-8 flex items-center justify-between sticky top-0 bg-white/80 dark:bg-[#131321]/80 backdrop-blur-md z-20 border-slate-100 dark:border-white/5">
+                    {/* <button 
                         onClick={() => router.back()} 
                         className="w-10 h-10 flex items-center justify-center rounded-full bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-white/10 transition-colors"
                     >
@@ -42,7 +42,7 @@ export default function RegisterStep1() {
                     </button>
                     <span className="text-sm font-bold text-[#47f0d1] flex items-center gap-1">
                         Step 1 of 3
-                    </span>
+                    </span> */}
                     <div className="w-10"></div>
                 </header>
 

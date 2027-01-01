@@ -66,6 +66,9 @@ export default function RegisterStep3Page() {
         const dob = sessionStorage.getItem('register_dob');
         const phone = sessionStorage.getItem('register_phone');
         const address = sessionStorage.getItem('register_address');
+        const country = sessionStorage.getItem('register_country');
+        const state = sessionStorage.getItem('register_state');
+        const lga = sessionStorage.getItem('register_lga');
 
         try {
             const res = await fetch('/api/auth/signup', {
@@ -80,6 +83,9 @@ export default function RegisterStep3Page() {
                     referralCode,
                     dob,
                     address,
+                    country,
+                    state,
+                    lga,
                 }),
             });
 
@@ -90,6 +96,9 @@ export default function RegisterStep3Page() {
                 sessionStorage.removeItem('register_dob');
                 sessionStorage.removeItem('register_phone');
                 sessionStorage.removeItem('register_address');
+                sessionStorage.removeItem('register_country');
+                sessionStorage.removeItem('register_state');
+                sessionStorage.removeItem('register_lga');
                 router.push(`/verify-prompt?email=${encodeURIComponent(email || '')}`);
             } else {
                 const data = await res.json();
@@ -127,16 +136,14 @@ export default function RegisterStep3Page() {
                 <div className="absolute -bottom-24 -left-24 w-64 h-64 bg-[#47f0d1]/5 rounded-full blur-3xl pointer-events-none" />
 
                 {/* Header */}
-                <header className="pt-14 pb-4 px-8 flex items-center justify-between sticky top-0 bg-white/80 dark:bg-[#131321]/80 backdrop-blur-md z-20 border-b border-slate-100 dark:border-white/5">
+                <header className="pt-14 pb-4 px-8 flex items-center justify-between sticky top-0 bg-white/80 dark:bg-[#131321]/80 backdrop-blur-md z-20 border-slate-100 dark:border-white/5">
                     <button
                         onClick={() => router.back()}
                         className="w-10 h-10 flex items-center justify-center rounded-full bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-white/10 transition-colors"
                     >
                         <ArrowLeft className="w-5 h-5" />
                     </button>
-                    <span className="text-sm font-bold text-[#47f0d1] flex items-center gap-1">
-                        Step 3 of 3
-                    </span>
+
                     <div className="w-10" />
                 </header>
 
@@ -145,6 +152,7 @@ export default function RegisterStep3Page() {
                     <div className="flex-1">
 
                         {/* Title */}
+
                         <div className="mb-6">
                             <h1 className="text-3xl font-black tracking-tight mb-2 bg-gradient-to-br from-slate-950 to-slate-600 dark:from-white dark:to-slate-400 bg-clip-text text-transparent">
                                 Secure Your Account
@@ -153,7 +161,6 @@ export default function RegisterStep3Page() {
                                 Set up your secure credentials to protect your digital assets.
                             </p>
                         </div>
-
                         {/* Progress Bar — full */}
                         <div className="mb-8">
                             <div className="w-full h-1.5 bg-slate-100 dark:bg-zinc-800/50 rounded-full overflow-hidden">

@@ -19,6 +19,12 @@ export async function POST(request: NextRequest) {
     if (!user) {
       user = await Database.findUserByPhone(emailOrPhone)
     }
+    if (!user && /^0?\d{10}$/.test(emailOrPhone)) {
+      const nigerianPhone = emailOrPhone.startsWith("0")
+        ? `+234${emailOrPhone.slice(1)}`
+        : `+234${emailOrPhone}`
+      user = await Database.findUserByPhone(nigerianPhone)
+    }
 
     if (!user) {
       return NextResponse.json({ error: "Invalid credentials" }, { status: 401 })
@@ -79,4 +85,3 @@ export async function POST(request: NextRequest) {
   }
   });
 }
-

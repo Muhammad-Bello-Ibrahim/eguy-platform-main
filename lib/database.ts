@@ -32,6 +32,10 @@ export interface DatabaseUser {
   updatedAt?: Date
   linkedAccounts?: LinkedAccount[]
   transactionPin?: string
+  address?: string
+  country?: string
+  state?: string
+  lga?: string
   twoFactorEnabled?: boolean
   biometricEnabled?: boolean
   biometricCredentials?: any[]

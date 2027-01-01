@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Mail, Lock, Eye, EyeOff, ArrowRight, ShieldCheck, Fingerprint, Loader2 } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, ArrowRight, Fingerprint, Loader2 } from 'lucide-react';
 import { isBiometricAvailable, authenticateWithBiometric, getBiometricName } from '@/lib/biometric';
 import { useToast } from '@/hooks/use-toast';
 
@@ -71,9 +71,9 @@ export default function LoginPage() {
                 <div className="absolute bottom-[-20%] left-[-10%] w-[60%] h-[60%] bg-[#47f0d1]/[0.03] rounded-full blur-[100px]" />
             </div>
 
-            <div className="relative w-full max-w-[420px] bg-white dark:bg-[#13131f] border border-slate-100 dark:border-white/[0.06] rounded-3xl shadow-2xl shadow-black/5 dark:shadow-black/40 overflow-hidden">
+            <div className="relative w-full max-w-[420px] bg-transparent  overflow-hidden">
                 {/* Top accent bar */}
-                <div className="h-1 w-full bg-gradient-to-r from-transparent via-[#47f0d1]/60 to-transparent" />
+                {/* <div className="h-1 w-full bg-gradient-to-r from-transparent via-[#47f0d1]/60 to-transparent" /> */}
 
                 <div className="p-8">
                     {/* Brand badge */}
@@ -185,12 +185,6 @@ export default function LoginPage() {
                             Create one
                         </Link>
                     </p>
-
-                    {/* Security badge */}
-                    <div className="flex items-center justify-center gap-1.5 mt-5 text-slate-400 dark:text-zinc-600">
-                        <ShieldCheck className="w-3.5 h-3.5 text-[#47f0d1]/60" />
-                        <span className="text-[10px] font-bold uppercase tracking-[0.18em]">Bank-grade 256-bit encryption</span>
-                    </div>
                 </div>
             </div>
         </div>
