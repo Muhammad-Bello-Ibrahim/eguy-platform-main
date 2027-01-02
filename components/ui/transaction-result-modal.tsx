@@ -47,7 +47,6 @@ export function useTransactionResultModal() {
       onClose={close}
       title={result.title}
       description={result.description}
-      errorCode={result.errorCode}
     />
   ) : null
 

@@ -1,8 +1,8 @@
 "use client"
 
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
-import { CheckCircle, Check } from "lucide-react"
+import { CheckCircle, Check, X } from "lucide-react"
 
 interface SuccessModalProps {
   isOpen: boolean
@@ -17,54 +17,63 @@ interface SuccessModalProps {
 export function SuccessModal({ isOpen, onClose, title, description, transactionId, amount, service }: SuccessModalProps) {
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-md bg-white border border-gray-100 shadow-2xl rounded-3xl p-8">
-        <DialogHeader className="flex flex-col items-center justify-center text-center pb-2">
-          <div className="relative mb-6">
-            <div className="w-20 h-20 bg-green-50 rounded-full flex items-center justify-center ring-8 ring-green-50/50 animate-pulse-slow">
-              <CheckCircle className="w-10 h-10 text-green-500" />
-            </div>
-            <div className="absolute -bottom-1 -right-1 bg-green-500 text-white rounded-full p-1.5 shadow-lg border-2 border-white">
-              <Check className="w-4 h-4" />
-            </div>
+      <DialogContent
+        showCloseButton={false}
+        className="sm:max-w-md overflow-hidden rounded-3xl border border-slate-200 bg-white p-0 shadow-2xl dark:border-slate-800 dark:bg-background-dark"
+      >
+        <DialogHeader className="relative flex flex-col items-center justify-center bg-gradient-to-br from-green-500/10 to-green-500/5 px-6 pb-8 pt-6 text-center">
+          <DialogClose asChild>
+            <button
+              type="button"
+              aria-label="Close"
+              className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full bg-white/70 text-slate-700 transition-colors hover:bg-white dark:bg-slate-900/50 dark:text-slate-300 dark:hover:bg-slate-900"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </DialogClose>
+          <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-green-500/15">
+            <CheckCircle className="h-8 w-8 text-green-600 dark:text-green-400" />
           </div>
-          <DialogTitle className="text-2xl font-bold text-gray-900 text-center mb-2">
+          <DialogTitle className="text-2xl font-bold text-slate-900 dark:text-white">
             {title}
           </DialogTitle>
-          <DialogDescription className="text-gray-500 text-center text-base max-w-[90%] mx-auto">
+          <DialogDescription className="mt-2 max-w-[90%] text-sm text-slate-600 dark:text-slate-400">
             {description}
           </DialogDescription>
         </DialogHeader>
 
-        {(transactionId || amount || service) && (
-          <div className="bg-gray-50 p-5 rounded-2xl space-y-3 border border-gray-100 mt-2">
-            {transactionId && (
-              <div className="flex justify-between items-center text-sm">
-                <span className="text-gray-500 font-medium">Transaction ID</span>
-                <span className="font-mono text-gray-900 bg-white px-2 py-1 rounded border border-gray-200 text-xs">{transactionId}</span>
-              </div>
-            )}
-            {service && (
-              <div className="flex justify-between items-center text-sm">
-                <span className="text-gray-500 font-medium">Service</span>
-                <span className="font-semibold text-gray-900">{service}</span>
-              </div>
-            )}
-            {amount && (
-              <div className="flex justify-between items-center text-sm pt-2 border-t border-gray-200">
-                <span className="text-gray-900 font-bold">Amount Paid</span>
-                <span className="font-bold text-lg text-green-600">₦{amount.toLocaleString()}</span>
-              </div>
-            )}
-          </div>
-        )}
+        <div className="space-y-4 p-6">
+          {(transactionId || amount || service) && (
+            <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-5 dark:border-slate-800 dark:bg-slate-900/50">
+              {transactionId && (
+                <div className="flex items-center justify-between gap-3 text-sm">
+                  <span className="font-medium text-slate-500 dark:text-slate-400">Transaction ID</span>
+                  <span className="rounded border border-slate-200 bg-white px-2 py-1 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">{transactionId}</span>
+                </div>
+              )}
+              {service && (
+                <div className="flex items-center justify-between gap-3 text-sm">
+                  <span className="font-medium text-slate-500 dark:text-slate-400">Service</span>
+                  <span className="font-semibold text-slate-900 dark:text-slate-100">{service}</span>
+                </div>
+              )}
+              {amount && (
+                <div className="flex items-center justify-between gap-3 border-t border-slate-200 pt-2 text-sm dark:border-slate-700">
+                  <span className="font-bold text-slate-900 dark:text-slate-100">Amount Paid</span>
+                  <span className="text-lg font-bold text-green-600 dark:text-green-400">₦{amount.toLocaleString()}</span>
+                </div>
+              )}
+            </div>
+          )}
 
-        <div className="flex gap-3 pt-6">
-          <Button
-            onClick={onClose}
-            className="w-full h-12 rounded-xl bg-green-600 hover:bg-green-700 text-white font-bold text-lg shadow-lg hover:shadow-green-500/25 transition-all duration-200"
-          >
-            Done
-          </Button>
+          <div className="pt-2">
+            <Button
+              onClick={onClose}
+              className="h-12 w-full rounded-xl bg-green-600 text-base font-bold text-white shadow-lg transition-all duration-200 hover:bg-green-700 hover:shadow-green-500/25"
+            >
+              Done
+            </Button>
+          </div>
         </div>
       </DialogContent>
     </Dialog>

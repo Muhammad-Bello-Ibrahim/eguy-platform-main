@@ -321,7 +321,6 @@ export function AirtimeModal({ isOpen, onClose, onSuccess }: AirtimeModalProps) 
           }}
           title={transactionData.title}
           description={transactionData.description}
-          errorCode={transactionData.errorCode}
         />
       )}
     </>
