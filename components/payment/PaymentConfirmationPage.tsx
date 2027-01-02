@@ -2,11 +2,33 @@
 
 import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
+import Image from 'next/image';
 import { Loader2, CheckCircle, AlertCircle } from 'lucide-react';
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { useTransactionPinSetup } from "@/components/auth/transaction-pin-setup-dialog";
 import { useTransactionResultModal } from "@/components/ui/transaction-result-modal";
 import { ElectricityReceipt, type ElectricityReceiptData } from "@/components/receipt/electricity-receipt";
+
+const providerLogos: Record<string, string> = {
+    MTN: '/mtn.jpeg',
+    AIRTEL: '/airtel.jpeg',
+    GLO: '/glo.jpeg',
+    '9MOBILE': '/9mobile.jpeg',
+    DSTV: '/dstv.jpeg',
+    GOTV: '/gotv.jpeg',
+    STARTIMES: '/StarTimes.jpeg',
+};
+
+const getProviderInitials = (providerName: string) => {
+    const normalizedProvider = providerName.toUpperCase();
+    if (normalizedProvider.length <= 5) return normalizedProvider;
+    const words = normalizedProvider.split(/[\s-]+/);
+    if (words.length === 1) return normalizedProvider.slice(0, 4);
+    return words
+        .map((word) => word[0])
+        .join('')
+        .slice(0, 4);
+};
 
 const PaymentConfirmationContent = () => {
     const searchParams = useSearchParams();
@@ -16,6 +38,7 @@ const PaymentConfirmationContent = () => {
     const amount = searchParams.get('amount');
     const recipient = searchParams.get('recipient') || searchParams.get('phone');
     const provider = searchParams.get('provider') || searchParams.get('network');
+    const providerName = provider ?? '';
     const bundleName = searchParams.get('bundleName');
     const verificationId = searchParams.get('verificationId');
 
@@ -274,12 +297,25 @@ const PaymentConfirmationContent = () => {
 
                     {/* Main Icon & Provider */}
                     <div className="flex flex-col items-center mb-10">
-                        <div className="w-20 h-20 bg-primary/10 rounded-full flex items-center justify-center mb-4 ring-1 ring-primary/30">
-                            <span className="material-icons-round text-primary text-4xl">
-                                {type === 'airtime' ? 'smartphone' : type === 'data' ? 'wifi' : type === 'electricity' ? 'bolt' : 'tv'}
-                            </span>
+                        <div className="mb-4 flex h-20 w-20 items-center justify-center overflow-hidden rounded-full border border-white/10 bg-white p-2 shadow-lg shadow-black/10">
+                            {providerLogos[providerName.toUpperCase()] ? (
+                                <Image
+                                    src={providerLogos[providerName.toUpperCase()]}
+                                    alt={`${providerName} logo`}
+                                    width={64}
+                                    height={64}
+                                    className="h-full w-full rounded-full object-contain"
+                                />
+                            ) : (
+                                <span
+                                    aria-label={`${providerName || 'Service'} provider`}
+                                    className="flex h-full w-full items-center justify-center rounded-full bg-primary/15 px-1 text-center text-sm font-extrabold tracking-tight text-primary"
+                                >
+                                    {getProviderInitials(providerName)}
+                                </span>
+                            )}
                         </div>
-                        <h3 className="text-white text-xl font-bold uppercase">{provider}</h3>
+                        <h3 className="text-white text-xl font-bold uppercase">{providerName}</h3>
                         {bundleName && <p className="text-white/60 text-sm mt-1">{bundleName}</p>}
                     </div>
 

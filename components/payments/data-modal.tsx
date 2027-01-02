@@ -455,7 +455,6 @@ export function DataModal({ isOpen, onClose, onSuccess }: DataModalProps) {
           }}
           title={transactionData.title}
           description={transactionData.description}
-          errorCode={transactionData.errorCode}
         />
       )}
     </>

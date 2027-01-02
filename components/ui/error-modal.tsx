@@ -1,6 +1,6 @@
 "use client"
 
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { AlertCircle, X, HelpCircle } from "lucide-react"
 
@@ -9,58 +9,58 @@ interface ErrorModalProps {
   onClose: () => void
   title: string
   description: string
-  errorCode?: string
   helpText?: string
 }
 
-export function ErrorModal({ isOpen, onClose, title, description, errorCode, helpText }: ErrorModalProps) {
+export function ErrorModal({ isOpen, onClose, title, description, helpText }: ErrorModalProps) {
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-md bg-white border border-gray-100 shadow-2xl rounded-3xl p-8">
-        <DialogHeader className="flex flex-col items-center justify-center text-center pb-2">
-          <div className="relative mb-6">
-            <div className="w-20 h-20 bg-red-50 rounded-full flex items-center justify-center ring-8 ring-red-50/50">
-              <AlertCircle className="w-10 h-10 text-red-500" />
-            </div>
-            <div className="absolute -bottom-1 -right-1 bg-red-500 text-white rounded-full p-1.5 shadow-lg border-2 border-white">
-              <X className="w-4 h-4" />
-            </div>
+      <DialogContent
+        showCloseButton={false}
+        className="sm:max-w-md overflow-hidden rounded-3xl border border-slate-200 bg-white p-0 shadow-2xl dark:border-slate-800 dark:bg-background-dark"
+      >
+        <DialogHeader className="relative flex flex-col items-center justify-center bg-gradient-to-br from-red-500/10 to-red-500/5 px-6 pb-8 pt-6 text-center">
+          <DialogClose asChild>
+            <button
+              type="button"
+              aria-label="Close"
+              className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full bg-white/70 text-slate-700 transition-colors hover:bg-white dark:bg-slate-900/50 dark:text-slate-300 dark:hover:bg-slate-900"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </DialogClose>
+          <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-red-500/15">
+            <AlertCircle className="h-8 w-8 text-red-600 dark:text-red-400" />
           </div>
-          <DialogTitle className="text-2xl font-bold text-gray-900 text-center mb-2">
+          <DialogTitle className="text-2xl font-bold text-slate-900 dark:text-white">
             {title}
           </DialogTitle>
-          <DialogDescription className="text-red-600/80 text-center text-base font-medium max-w-[90%] mx-auto bg-red-50 px-3 py-1 rounded-full">
+          <DialogDescription className="mt-2 max-w-[90%] text-sm text-slate-600 dark:text-slate-400">
             {description}
           </DialogDescription>
         </DialogHeader>
 
-        {(errorCode || helpText) && (
-          <div className="bg-gray-50/80 p-5 rounded-2xl space-y-4 border border-gray-100 mt-2">
-            {errorCode && (
-              <div className="flex justify-between items-center text-sm">
-                <span className="text-gray-500 font-medium">Error Code</span>
-                <span className="font-mono text-xs text-red-600 bg-red-50 px-2 py-1 rounded border border-red-100">{errorCode}</span>
-              </div>
-            )}
-            {helpText && (
-              <div className="text-sm text-gray-600 flex gap-3 items-start">
-                <HelpCircle className="w-5 h-5 text-gray-400 shrink-0 mt-0.5" />
+        <div className="space-y-4 p-6">
+          {helpText && (
+            <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50 p-5 dark:border-slate-800 dark:bg-slate-900/50">
+              <div className="flex items-start gap-3 text-sm text-slate-600 dark:text-slate-400">
+                <HelpCircle className="mt-0.5 h-5 w-5 shrink-0 text-slate-400" />
                 <div>
-                  <span className="font-semibold text-gray-900 block mb-1">Suggestion</span>
+                  <span className="mb-1 block font-semibold text-slate-900 dark:text-slate-100">Suggestion</span>
                   <p className="leading-relaxed">{helpText}</p>
                 </div>
               </div>
-            )}
-          </div>
-        )}
+            </div>
+          )}
 
-        <div className="flex gap-3 pt-6">
-          <Button
-            onClick={onClose}
-            className="w-full h-12 rounded-xl bg-gray-900 hover:bg-gray-800 text-white font-bold text-lg shadow-lg transition-all duration-200"
-          >
-            Try Again
-          </Button>
+          <div className="pt-2">
+            <Button
+              onClick={onClose}
+              className="h-12 w-full rounded-xl bg-red-600 text-base font-bold text-white shadow-lg transition-all duration-200 hover:bg-red-700 hover:shadow-red-500/25"
+            >
+              Try Again
+            </Button>
+          </div>
         </div>
       </DialogContent>
     </Dialog>
