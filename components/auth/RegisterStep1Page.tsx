@@ -14,7 +14,7 @@ export default function RegisterStep1() {
     const [referralCode, setReferralCode] = useState('');
 
     React.useEffect(() => {
-        const ref = searchParams.get('ref');
+        const ref = searchParams.get('ref')?.trim();
         if (ref) {
             setReferralCode(ref);
         }
@@ -110,15 +110,24 @@ export default function RegisterStep1() {
                                 </label>
                                 <div className="relative group">
                                     <input
-                                        className="w-full bg-slate-50 dark:bg-zinc-800/40 border border-slate-100 dark:border-white/5 rounded-2xl py-4 px-5 pl-12 text-base font-bold placeholder:text-slate-400 dark:placeholder:text-zinc-650 focus:bg-white dark:focus:bg-[#18182d] focus:border-[#47f0d1] focus:ring-4 focus:ring-[#47f0d1]/10 text-slate-900 dark:text-white transition-all outline-none"
+                                        className={cn(
+                                            "w-full bg-slate-50 dark:bg-zinc-800/40 border border-slate-100 dark:border-white/5 rounded-2xl py-4 px-5 pl-12 text-base font-bold placeholder:text-slate-400 dark:placeholder:text-zinc-650 focus:bg-white dark:focus:bg-[#18182d] focus:border-[#47f0d1] focus:ring-4 focus:ring-[#47f0d1]/10 text-slate-900 dark:text-white transition-all outline-none",
+                                            searchParams.get('ref') && "cursor-not-allowed opacity-80",
+                                        )}
                                         placeholder="Enter invite code"
                                         type="text"
                                         value={referralCode}
                                         onChange={(e) => setReferralCode(e.target.value)}
+                                        readOnly={Boolean(searchParams.get('ref'))}
                                         maxLength={12}
                                     />
                                     <Tag className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-600 w-5 h-5 group-focus-within:text-[#47f0d1] transition-colors" />
                                 </div>
+                                {searchParams.get('ref') && (
+                                    <p className="ml-1 text-xs text-slate-400">
+                                        This referral code was applied from your invite link.
+                                    </p>
+                                )}
                             </div>
                         </form>
                     </div>

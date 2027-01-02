@@ -49,6 +49,8 @@ export default function ElevatexPage() {
 	const [showDeposit, setShowDeposit] = useState(false);
 	const [showWithdraw, setShowWithdraw] = useState(false);
 	const [showPinModal, setShowPinModal] = useState(false);
+	const [showShareOptions, setShowShareOptions] = useState(false);
+	const [shareLink, setShareLink] = useState("");
 	const [pin, setPin] = useState("");
 	const [rank, setRank] = useState<string>("Guest");
 	const { ensureTransactionPin, transactionPinSetupDialog } = useTransactionPinSetup();
@@ -63,7 +65,6 @@ export default function ElevatexPage() {
 	// User Details Modal Logic (Moved to Top)
 	const [selectedNode, setSelectedNode] = useState<any>(null);
 
-	const referralLink = referralCode ? `${window.location.origin}/register?ref=${referralCode}` : "";
 	const [copied, setCopied] = useState(false);
 
 	const handleCopyReferral = () => {
@@ -71,6 +72,60 @@ export default function ElevatexPage() {
 		setCopied(true);
 		toast({ title: "Copied!", description: "Referral code copied to clipboard" });
 		setTimeout(() => setCopied(false), 2000);
+	};
+
+	const handleShareReferral = async () => {
+		if (!referralCode) {
+			toast({
+				title: "Referral code unavailable",
+				description: "Your referral code is still loading. Please try again shortly.",
+				variant: "destructive",
+			});
+			return;
+		}
+
+		const referralUrl = new URL("/register", window.location.origin);
+		referralUrl.searchParams.set("ref", referralCode);
+		const shareData = {
+			title: "Join me on eGuy ElevateX",
+			text: `Sign up for eGuy using my referral code ${referralCode}.`,
+			url: referralUrl.toString(),
+		};
+		setShareLink(shareData.url);
+
+		if (!navigator.share) {
+			setShowShareOptions(true);
+			return;
+		}
+
+		try {
+			await navigator.share(shareData);
+		} catch (error) {
+			if (error instanceof Error && error.name === "AbortError") return;
+			console.warn("Native referral sharing failed; opening app share options", error);
+			setShowShareOptions(true);
+		}
+	};
+
+	const getReferralShareData = () => {
+		const url = new URL("/register", window.location.origin);
+		url.searchParams.set("ref", referralCode);
+		return {
+			url: url.toString(),
+			text: `Sign up for eGuy using my referral code ${referralCode}.`,
+		};
+	};
+
+	const copyReferralLink = async () => {
+		const { url } = getReferralShareData();
+		try {
+			await navigator.clipboard.writeText(url);
+			setShowShareOptions(false);
+			toast({ title: "Referral link copied", description: "Share the link to invite someone to eGuy." });
+		} catch (error) {
+			console.error("Unable to copy referral link", error);
+			window.prompt("Copy your eGuy referral link", url);
+		}
 	};
 
 	const fetchWalletBalance = async () => {
@@ -212,11 +267,53 @@ export default function ElevatexPage() {
 		);
 	}
 
+	const shareText = `Sign up for eGuy using my referral code ${referralCode}.`;
+	const encodedShareUrl = encodeURIComponent(shareLink);
+	const encodedShareText = encodeURIComponent(shareText);
+	const encodedShareMessage = encodeURIComponent(`${shareText} ${shareLink}`);
+	const shareTargets = [
+		{ name: "WhatsApp", href: `https://wa.me/?text=${encodedShareMessage}` },
+		{ name: "Facebook", href: `https://www.facebook.com/sharer/sharer.php?u=${encodedShareUrl}` },
+		{ name: "Telegram", href: `https://t.me/share/url?url=${encodedShareUrl}&text=${encodedShareText}` },
+		{ name: "X", href: `https://twitter.com/intent/tweet?text=${encodedShareText}&url=${encodedShareUrl}` },
+		{ name: "Messages", href: `sms:?body=${encodedShareMessage}` },
+	];
 
 	return (
 		<>
 		{transactionPinSetupDialog}
 		{transactionResultModal}
+		<Dialog open={showShareOptions} onOpenChange={setShowShareOptions}>
+			<DialogContent className="w-[calc(100%-2rem)] max-w-sm rounded-3xl bg-[#1a1a2e] border-white/10 p-6 text-white">
+				<DialogHeader>
+					<DialogTitle className="text-lg font-bold">Share your invite</DialogTitle>
+				</DialogHeader>
+				<p className="text-sm text-slate-400">
+					Choose an app to share your referral link with.
+				</p>
+				<div className="grid grid-cols-2 gap-3">
+					{shareTargets.map((target) => (
+						<a
+							key={target.name}
+							href={target.href}
+							target={target.name === "Messages" ? undefined : "_blank"}
+							rel={target.name === "Messages" ? undefined : "noreferrer"}
+							onClick={() => setShowShareOptions(false)}
+							className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-center text-sm font-semibold hover:bg-white/10"
+						>
+							{target.name}
+						</a>
+					))}
+					<button
+						type="button"
+						onClick={copyReferralLink}
+						className="rounded-xl border border-[#47f0d1]/30 bg-[#47f0d1]/10 px-4 py-3 text-sm font-semibold text-[#47f0d1] hover:bg-[#47f0d1]/20"
+					>
+						Copy link
+					</button>
+				</div>
+			</DialogContent>
+		</Dialog>
 		<div className="min-h-screen bg-[#131321] text-slate-100 pb-24 font-sans selection:bg-[#47f0d1] selection:text-[#131321]">
 			{/* Custom Header for ElevateX */}
 			<header className="px-6 pt-14 pb-4 sticky top-0 z-40 bg-[#131321]/80 backdrop-blur-lg flex justify-between items-center border-b border-white/5">
@@ -236,7 +333,12 @@ export default function ElevatexPage() {
 					</div>
 				</div>
 				<div className="flex gap-2">
-					<button className="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition-colors">
+					<button
+						type="button"
+						aria-label="Share your ElevateX referral link"
+						onClick={handleShareReferral}
+						className="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition-colors"
+					>
 						<Share2 className="w-5 h-5 text-slate-300" />
 					</button>
 					<button className="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition-colors" onClick={() => router.push('/notifications')}>
